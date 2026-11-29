@@ -6,6 +6,7 @@ import router from './router'
 import { setHttpErrorListener } from './api/client'
 import { reportHttpError } from './composables/toast'
 import './styles/main.css'
+import './styles/debug-compact.css'
 
 setHttpErrorListener(reportHttpError)
 

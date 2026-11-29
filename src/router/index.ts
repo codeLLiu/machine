@@ -35,6 +35,7 @@ export const appMenu: MenuGroup[] = [
     label: '调试',
     items: [
       { name: 'debug-module', title: '单步调试', icon: 'navModuleDebug' },
+      { name: 'debug-jog', title: '点动调试', icon: 'navFuncDebug' },
       { name: 'module-params', title: '模块参数', icon: 'navParams' },
     ],
   },
@@ -100,6 +101,12 @@ const routes: RouteRecordRaw[] = [
         name: 'debug-module',
         component: () => import('@/views/DebugView.vue'),
         meta: { title: '模块调试' },
+      },
+      {
+        path: 'debug/jog',
+        name: 'debug-jog',
+        component: () => import('@/views/JogDebugView.vue'),
+        meta: { title: '点动调试' },
       },
       {
         path: 'module-params',

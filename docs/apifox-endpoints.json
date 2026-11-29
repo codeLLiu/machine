@@ -1,0 +1,3219 @@
+{
+  "source": {
+    "tool": "apifox-cli",
+    "version": "2.2.12",
+    "projectId": 8625028,
+    "projectName": "机巢系统",
+    "branch": "main",
+    "snapshotAt": "2026-11-29T12:59:02.497Z",
+    "note": "由 endpoint list + endpoint get 逐接口回读汇总；整体 export 接口返回 403，因此使用逐接口详情作为权威快照。"
+  },
+  "summary": {
+    "total": 24,
+    "get": 9,
+    "post": 15,
+    "statuses": {
+      "developing": 24
+    },
+    "folders": {
+      "91758701": 24
+    }
+  },
+  "endpoints": [
+    {
+      "id": 498845302,
+      "name": "单独测试读取寄存器(register类型的)",
+      "method": "post",
+      "path": "/api/testRead",
+      "status": "developing",
+      "folderId": 91758701,
+      "moduleId": 8255496,
+      "updatedAt": "2026-09-14T06:33:52.000Z",
+      "description": "",
+      "operationId": "",
+      "tags": [],
+      "parameters": {},
+      "commonParameters": {
+        "query": [],
+        "body": [],
+        "cookie": [],
+        "header": []
+      },
+      "auth": {},
+      "requestBody": {
+        "type": "application/json",
+        "parameters": [],
+        "jsonSchema": {
+          "type": "object",
+          "properties": {
+            "registerId": {
+              "type": "integer",
+              "title": "寄存器id 起始"
+            },
+            "count": {
+              "type": "integer",
+              "title": "读取寄存器数量"
+            },
+            "functionCode": {
+              "type": "integer",
+              "title": "功能码",
+              "description": "默认是3，1-读写线圈coil    3-保持寄存器holding register"
+            }
+          },
+          "required": [
+            "registerId",
+            "count"
+          ],
+          "x-apifox-orders": [
+            "registerId",
+            "functionCode",
+            "count"
+          ]
+        },
+        "required": true,
+        "mediaType": "",
+        "examples": [
+          {
+            "mediaType": "application/json",
+            "value": "{\r\n    \"registerId\": 1000,\r\n    \"functionCode\": 3,\r\n    \"count\": 10\r\n}",
+            "name": "示例 1"
+          }
+        ],
+        "oasExtensions": ""
+      },
+      "responses": [
+        {
+          "id": "159151625",
+          "name": "成功",
+          "code": 200,
+          "contentType": "json",
+          "jsonSchema": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "integer"
+              },
+              "msg": {
+                "type": "string"
+              },
+              "value": {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                }
+              }
+            },
+            "required": [
+              "code",
+              "msg",
+              "value"
+            ],
+            "x-apifox-orders": [
+              "code",
+              "msg",
+              "value"
+            ]
+          },
+          "itemSchema": {},
+          "description": "",
+          "mediaType": "",
+          "headers": []
+        }
+      ],
+      "responseExamples": [
+        {
+          "name": "成功示例",
+          "responseId": "159151625",
+          "data": "{\r\n    \"code\": 1,\r\n    \"msg\": \"读取寄存器值成功!\",\r\n    \"value\": [\r\n        0,\r\n        0,\r\n        0,\r\n        1,\r\n        0,\r\n        0\r\n    ]\r\n}",
+          "id": "01a08433-85c0-762c-a0d4-8e8135f2dc81"
+        }
+      ],
+      "codeSamples": []
+    },
+    {
+      "id": 498874444,
+      "name": "单独测试写入寄存器(register类型的)",
+      "method": "post",
+      "path": "/api/testWrite",
+      "status": "developing",
+      "folderId": 91758701,
+      "moduleId": 8255496,
+      "updatedAt": "2026-09-10T03:09:00.000Z",
+      "description": "",
+      "operationId": "",
+      "tags": [],
+      "parameters": {},
+      "commonParameters": {
+        "query": [],
+        "body": [],
+        "cookie": [],
+        "header": []
+      },
+      "auth": {},
+      "requestBody": {
+        "type": "application/json",
+        "parameters": [],
+        "jsonSchema": {
+          "type": "object",
+          "properties": {
+            "registerId": {
+              "type": "integer",
+              "title": "寄存器地址"
+            },
+            "values": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              },
+              "title": "写入值",
+              "description": "写入值列表"
+            },
+            "functionCode": {
+              "type": "string",
+              "title": "功能码",
+              "description": "默认是3，1-读写线圈coil    3-保持寄存器holding register"
+            }
+          },
+          "required": [
+            "registerId",
+            "values",
+            "functionCode"
+          ],
+          "x-apifox-orders": [
+            "registerId",
+            "functionCode",
+            "values"
+          ]
+        },
+        "required": true,
+        "mediaType": "",
+        "examples": [
+          {
+            "mediaType": "application/json",
+            "value": "{\r\n    \"registerId\": 1000,\r\n    \"value\": [\r\n        9090,\r\n        1111,\r\n        11110\r\n    ]\r\n}",
+            "name": "示例 1"
+          }
+        ],
+        "oasExtensions": ""
+      },
+      "responses": [
+        {
+          "id": "197937788",
+          "name": "成功",
+          "code": 200,
+          "contentType": "json",
+          "jsonSchema": {
+            "type": "object",
+            "properties": {}
+          },
+          "itemSchema": {},
+          "description": "",
+          "mediaType": "",
+          "headers": []
+        }
+      ],
+      "responseExamples": [],
+      "codeSamples": []
+    },
+    {
+      "id": 524007114,
+      "name": "功能调试",
+      "method": "post",
+      "path": "/api/functionDebug",
+      "status": "developing",
+      "folderId": 91758701,
+      "moduleId": 8255496,
+      "updatedAt": "2026-11-25T02:45:00.000Z",
+      "description": "# cmd:\n1、流程类的：\n```js\n    \"requestLand\" - 停机坪升起（无飞机）√\n    \"takeoffClosing\" - 停机坪下降 (无飞机) √\n    \"requestTakeoff\" - 停机坪升起松开起落架(有飞机) √\n    \"requestLandClose\" - 归中并下降(有飞机) √\n```\n2、单独操作：\n```js\n    \"errRest\"  -  复位各个伺服器的错误代码(包含) √\n    \"replace\" - 换电池 √\n    \"undercartRelease\" - 停机坪起落架释放 √\n    \"undercartFixed\" -停机坪起落架固定 √ \n    \"power\" - 开关机一次 √\n    \"fingerOpen\" - 指尖打开 √\n    \"fingerClose\" - 指尖闭合 √\n    \"matchStart\" - 开始对频状态 √\n    \"rcOpen\" - 打开遥控器\n    \"rcClose\" - 关闭遥控器 \n    \"liveOff\" - 开启灯光\n   \"lightOff\" - 关闭灯光\n   \"uavPower\" - 无人机开/关机\n   \"liveOn\" - 开始推流\n   \"liveOff\" - 结束推流\n   \"clear\" - 清除错误\n   \"acOpen\" - 打开压缩机\n  \"acClose\" - 关闭压缩机\n```\n\n",
+      "operationId": "",
+      "tags": [],
+      "parameters": {},
+      "commonParameters": {
+        "query": [],
+        "body": [],
+        "cookie": [],
+        "header": []
+      },
+      "auth": {},
+      "requestBody": {
+        "type": "application/json",
+        "parameters": [],
+        "jsonSchema": {
+          "type": "object",
+          "properties": {
+            "cmd": {
+              "type": "string",
+              "title": "命令"
+            },
+            "data": {
+              "type": "object",
+              "properties": {},
+              "x-apifox-orders": [],
+              "title": "数据"
+            }
+          },
+          "required": [
+            "cmd"
+          ],
+          "x-apifox-orders": [
+            "cmd",
+            "data"
+          ]
+        },
+        "required": true,
+        "mediaType": "",
+        "examples": [
+          {
+            "mediaType": "application/json",
+            "value": "{\r\n    \"cmd\": \"errRest\",\r\n    \"data\": {}\r\n}",
+            "name": "示例 1"
+          }
+        ],
+        "oasExtensions": ""
+      },
+      "responses": [
+        {
+          "id": "139851036",
+          "name": "成功",
+          "code": 200,
+          "contentType": "json",
+          "jsonSchema": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "integer"
+              },
+              "msg": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "msg"
+            ],
+            "x-apifox-orders": [
+              "code",
+              "msg"
+            ]
+          },
+          "itemSchema": {},
+          "description": "",
+          "mediaType": "",
+          "headers": []
+        }
+      ],
+      "responseExamples": [
+        {
+          "name": "成功示例",
+          "responseId": "139851036",
+          "data": "{\r\n    \"code\":1,\r\n    \"msg\":\"success\"\r\n}",
+          "id": "01a13896-39f2-74bb-ad14-a77b187ab4c6"
+        }
+      ],
+      "codeSamples": []
+    },
+    {
+      "id": 524186850,
+      "name": "获取MQTT参数",
+      "method": "get",
+      "path": "/api/getMqtt",
+      "status": "developing",
+      "folderId": 91758701,
+      "moduleId": 8255496,
+      "updatedAt": "2026-11-19T10:06:42.000Z",
+      "description": "",
+      "operationId": "",
+      "tags": [],
+      "parameters": {},
+      "commonParameters": {
+        "query": [],
+        "body": [],
+        "cookie": [],
+        "header": []
+      },
+      "auth": {},
+      "requestBody": {
+        "type": "none",
+        "parameters": [],
+        "jsonSchema": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "integer"
+            },
+            "msg": {
+              "type": "string"
+            },
+            "data": {
+              "type": "object",
+              "properties": {
+                "deviceId": {
+                  "type": "string"
+                },
+                "host": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "num": {
+                        "type": "integer"
+                      },
+                      "text": {
+                        "type": "string"
+                      },
+                      "isSelect": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "num",
+                      "text",
+                      "isSelect"
+                    ],
+                    "x-apifox-orders": [
+                      "num",
+                      "text",
+                      "isSelect"
+                    ]
+                  }
+                },
+                "addr": {
+                  "type": "string"
+                },
+                "port": {
+                  "type": "integer"
+                },
+                "clientId": {
+                  "type": "string"
+                },
+                "qos": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "num": {
+                        "type": "integer"
+                      },
+                      "text": {
+                        "type": "string"
+                      },
+                      "isSelect": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "num",
+                      "text",
+                      "isSelect"
+                    ],
+                    "x-apifox-orders": [
+                      "num",
+                      "text",
+                      "isSelect"
+                    ]
+                  }
+                },
+                "keepalive": {
+                  "type": "integer"
+                },
+                "serverId": {
+                  "type": "string"
+                },
+                "user": {
+                  "type": "string"
+                },
+                "passwd": {
+                  "type": "string"
+                },
+                "ver": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "num": {
+                        "type": "integer"
+                      },
+                      "text": {
+                        "type": "string"
+                      },
+                      "isSelect": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "num",
+                      "text",
+                      "isSelect"
+                    ],
+                    "x-apifox-orders": [
+                      "num",
+                      "text",
+                      "isSelect"
+                    ]
+                  }
+                },
+                "cert": {
+                  "type": "object",
+                  "properties": {
+                    "caFile": {
+                      "type": "string"
+                    },
+                    "certFile": {
+                      "type": "string"
+                    },
+                    "keyFile": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "caFile",
+                    "certFile",
+                    "keyFile"
+                  ],
+                  "x-apifox-orders": [
+                    "caFile",
+                    "certFile",
+                    "keyFile"
+                  ]
+                },
+                "ssl": {
+                  "type": "object",
+                  "properties": {
+                    "enable": {
+                      "type": "integer"
+                    },
+                    "list": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "num": {
+                            "type": "integer"
+                          },
+                          "text": {
+                            "type": "string"
+                          },
+                          "isSelect": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "num",
+                          "text",
+                          "isSelect"
+                        ],
+                        "x-apifox-orders": [
+                          "num",
+                          "text",
+                          "isSelect"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "enable",
+                    "list"
+                  ],
+                  "x-apifox-orders": [
+                    "enable",
+                    "list"
+                  ]
+                }
+              },
+              "required": [
+                "deviceId",
+                "host",
+                "addr",
+                "port",
+                "clientId",
+                "qos",
+                "keepalive",
+                "serverId",
+                "user",
+                "passwd",
+                "ver",
+                "cert",
+                "ssl"
+              ],
+              "x-apifox-orders": [
+                "deviceId",
+                "host",
+                "addr",
+                "port",
+                "clientId",
+                "qos",
+                "keepalive",
+                "serverId",
+                "user",
+                "passwd",
+                "ver",
+                "cert",
+                "ssl"
+              ]
+            }
+          },
+          "required": [
+            "code",
+            "msg",
+            "data"
+          ],
+          "x-apifox-orders": [
+            "code",
+            "msg",
+            "data"
+          ]
+        },
+        "required": true,
+        "mediaType": "",
+        "examples": [
+          {
+            "mediaType": "application/json",
+            "value": "{\r\n    \"code\": 1,\r\n    \"msg\": \"\",\r\n    \"data\": {\r\n        \"deviceId\": \"JBYUAD-8AF33CB25E899\",\r\n        \"host\": [\r\n            {\r\n                \"num\": 0,\r\n                \"text\": \"mqtts://\",\r\n                \"isSelect\": 1\r\n            },\r\n            {\r\n                \"num\": 1,\r\n                \"text\": \"mqtt://\",\r\n                \"isSelect\": 0\r\n            }\r\n        ],\r\n        \"addr\": \"192.168.1.10\",\r\n        \"port\": 1883,\r\n        \"clientId\": \"JBYUAD-8AF33CB25E899\",\r\n        \"qos\": [\r\n            {\r\n                \"num\": 0,\r\n                \"text\": \"QOS 0\",\r\n                \"isSelect\": 0\r\n            },\r\n            {\r\n                \"num\": 1,\r\n                \"text\": \"QOS 1\",\r\n                \"isSelect\": 0\r\n            },\r\n            {\r\n                \"num\": 2,\r\n                \"text\": \"QOS 2\",\r\n                \"isSelect\": 1\r\n            }\r\n        ],\r\n        \"keepalive\": 10,\r\n        \"serverId\": \"server12345678\",\r\n        \"user\": \"admin\",\r\n        \"passwd\": \"J100y@ups.2025\",\r\n        \"ver\": [\r\n            {\r\n                \"num\": 0,\r\n                \"text\": \"3.1.1\",\r\n                \"isSelect\": 1\r\n            },\r\n            {\r\n                \"num\": 1,\r\n                \"text\": \"5.0\",\r\n                \"isSelect\": 0\r\n            }\r\n        ],\r\n        \"cert\": {\r\n            \"caFile\": \"ca-cert.pem\",\r\n            \"certFile\": \"client-cert.pem\",\r\n            \"keyFile\": \"client-key.pem\"\r\n        },\r\n        \"ssl\": {\r\n            \"enable\": 1,\r\n            \"list\": [\r\n                {\r\n                    \"num\": 0,\r\n                    \"text\": \"不认证\",\r\n                    \"isSelect\": 0\r\n                },\r\n                {\r\n                    \"num\": 1,\r\n                    \"text\": \"服务器认证\",\r\n                    \"isSelect\": 0\r\n                },\r\n                {\r\n                    \"num\": 2,\r\n                    \"text\": \"双向认证\",\r\n                    \"isSelect\": 1\r\n                }\r\n            ]\r\n        }\r\n    }\r\n}",
+            "name": "示例 1"
+          }
+        ],
+        "oasExtensions": ""
+      },
+      "responses": [
+        {
+          "id": "193196260",
+          "name": "成功",
+          "code": 200,
+          "contentType": "json",
+          "jsonSchema": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "integer",
+                "description": "1-成功 ，其他失败"
+              },
+              "msg": {
+                "type": "string"
+              },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "deviceId": {
+                    "type": "string"
+                  },
+                  "host": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "num": {
+                          "type": "integer"
+                        },
+                        "text": {
+                          "type": "string"
+                        },
+                        "isSelected": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "num",
+                        "text",
+                        "isSelected"
+                      ],
+                      "x-apifox-orders": [
+                        "num",
+                        "text",
+                        "isSelected"
+                      ]
+                    }
+                  },
+                  "addr": {
+                    "type": "string"
+                  },
+                  "port": {
+                    "type": "integer"
+                  },
+                  "clientId": {
+                    "type": "string"
+                  },
+                  "qos": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "num": {
+                          "type": "integer"
+                        },
+                        "text": {
+                          "type": "string"
+                        },
+                        "isSelected": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "num",
+                        "text",
+                        "isSelected"
+                      ],
+                      "x-apifox-orders": [
+                        "num",
+                        "text",
+                        "isSelected"
+                      ]
+                    }
+                  },
+                  "keepalive": {
+                    "type": "integer"
+                  },
+                  "serverId": {
+                    "type": "string"
+                  },
+                  "user": {
+                    "type": "string"
+                  },
+                  "passwd": {
+                    "type": "string"
+                  },
+                  "ver": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "num": {
+                          "type": "integer"
+                        },
+                        "text": {
+                          "type": "string"
+                        },
+                        "isSelected": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "num",
+                        "text",
+                        "isSelected"
+                      ],
+                      "x-apifox-orders": [
+                        "num",
+                        "text",
+                        "isSelected"
+                      ]
+                    }
+                  },
+                  "cert": {
+                    "type": "object",
+                    "properties": {
+                      "caFile": {
+                        "type": "string"
+                      },
+                      "certFile": {
+                        "type": "string"
+                      },
+                      "keyFile": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "caFile",
+                      "certFile",
+                      "keyFile"
+                    ],
+                    "x-apifox-orders": [
+                      "caFile",
+                      "certFile",
+                      "keyFile"
+                    ]
+                  },
+                  "ssl": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "num": {
+                          "type": "integer"
+                        },
+                        "text": {
+                          "type": "string"
+                        },
+                        "isSelected": {
+                          "type": "integer"
+                        }
+                      },
+                      "x-apifox-orders": [
+                        "num",
+                        "text",
+                        "isSelected"
+                      ],
+                      "required": [
+                        "num",
+                        "text",
+                        "isSelected"
+                      ]
+                    }
+                  },
+                  "sslEnable": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "deviceId",
+                  "host",
+                  "addr",
+                  "port",
+                  "clientId",
+                  "qos",
+                  "keepalive",
+                  "serverId",
+                  "user",
+                  "passwd",
+                  "ver",
+                  "cert",
+                  "ssl",
+                  "sslEnable"
+                ],
+                "x-apifox-orders": [
+                  "deviceId",
+                  "host",
+                  "addr",
+                  "port",
+                  "clientId",
+                  "qos",
+                  "keepalive",
+                  "serverId",
+                  "user",
+                  "passwd",
+                  "ver",
+                  "cert",
+                  "sslEnable",
+                  "ssl"
+                ]
+              }
+            },
+            "required": [
+              "code",
+              "msg",
+              "data"
+            ],
+            "x-apifox-orders": [
+              "code",
+              "msg",
+              "data"
+            ]
+          },
+          "itemSchema": {},
+          "description": "",
+          "mediaType": "",
+          "headers": []
+        }
+      ],
+      "responseExamples": [
+        {
+          "name": "成功示例",
+          "responseId": "193196260",
+          "data": "{\r\n    \"code\": 1,\r\n    \"msg\": \"\",\r\n    \"data\": {\r\n        \"deviceId\": \"JBYUAD-8AF33CB25E899\",\r\n        \"host\": [\r\n            {\r\n                \"num\": 0,\r\n                \"text\": \"mqtts://\",\r\n                \"isSelected\": 1\r\n            },\r\n            {\r\n                \"num\": 1,\r\n                \"text\": \"mqtt://\",\r\n                \"isSelected\": 0\r\n            }\r\n        ],\r\n        \"addr\": \"192.168.1.10\",\r\n        \"port\": 1883,\r\n        \"clientId\": \"JBYUAD-8AF33CB25E899\",\r\n        \"qos\": [\r\n            {\r\n                \"num\": 0,\r\n                \"text\": \"QOS 0\",\r\n                \"isSelected\": 0\r\n            },\r\n            {\r\n                \"num\": 1,\r\n                \"text\": \"QOS 1\",\r\n                \"isSelected\": 0\r\n            },\r\n            {\r\n                \"num\": 2,\r\n                \"text\": \"QOS 2\",\r\n                \"isSelected\": 1\r\n            }\r\n        ],\r\n        \"keepalive\": 10,\r\n        \"serverId\": \"server12345678\",\r\n        \"user\": \"admin\",\r\n        \"passwd\": \"J100y@ups.2025\",\r\n        \"ver\": [\r\n            {\r\n                \"num\": 0,\r\n                \"text\": \"3.1.1\",\r\n                \"isSelected\": 1\r\n            },\r\n            {\r\n                \"num\": 1,\r\n                \"text\": \"5.0\",\r\n                \"isSelected\": 0\r\n            }\r\n        ],\r\n        \"cert\": {\r\n            \"caFile\": \"ca-cert.pem\",\r\n            \"certFile\": \"client-cert.pem\",\r\n            \"keyFile\": \"client-key.pem\"\r\n        },\r\n        \"sslEnable\": 1,\r\n        \"ssl\": [\r\n            {\r\n                \"num\": 0,\r\n                \"text\": \"不认证\",\r\n                \"isSelected\": 0\r\n            },\r\n            {\r\n                \"num\": 1,\r\n                \"text\": \"服务器认证\",\r\n                \"isSelected\": 0\r\n            },\r\n            {\r\n                \"num\": 2,\r\n                \"text\": \"双向认证\",\r\n                \"isSelected\": 1\r\n            }\r\n        ]\r\n    }\r\n}",
+          "id": "01a161a2-fad1-72cb-838e-b6b9c66f964d"
+        }
+      ],
+      "codeSamples": []
+    },
+    {
+      "id": 524200647,
+      "name": "设置MQTT参数",
+      "method": "post",
+      "path": "/api/setMqtt",
+      "status": "developing",
+      "folderId": 91758701,
+      "moduleId": 8255496,
+      "updatedAt": "2026-11-19T10:06:57.000Z",
+      "description": "",
+      "operationId": "",
+      "tags": [],
+      "parameters": {},
+      "commonParameters": {
+        "query": [],
+        "body": [],
+        "cookie": [],
+        "header": []
+      },
+      "auth": {},
+      "requestBody": {
+        "type": "application/json",
+        "parameters": [],
+        "jsonSchema": {
+          "type": "object",
+          "properties": {
+            "host": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "num": {
+                    "type": "integer",
+                    "title": "host编号"
+                  },
+                  "text": {
+                    "type": "string",
+                    "title": "host名称"
+                  },
+                  "isSelected": {
+                    "type": "integer",
+                    "title": "是否选择",
+                    "description": "0-未选择，1-选择"
+                  }
+                },
+                "required": [
+                  "num",
+                  "text",
+                  "isSelected"
+                ],
+                "x-apifox-orders": [
+                  "num",
+                  "text",
+                  "isSelected"
+                ]
+              },
+              "title": "host列表"
+            },
+            "addr": {
+              "type": "string",
+              "title": "ip"
+            },
+            "port": {
+              "type": "integer",
+              "title": "端口"
+            },
+            "clientId": {
+              "type": "string",
+              "title": "客户id"
+            },
+            "qos": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "num": {
+                    "type": "integer",
+                    "title": "qos编号"
+                  },
+                  "text": {
+                    "type": "string",
+                    "title": "qos名称"
+                  },
+                  "isSelected": {
+                    "type": "integer",
+                    "title": "是否选择",
+                    "description": "0-未选择，1-选择"
+                  }
+                },
+                "required": [
+                  "num",
+                  "text",
+                  "isSelected"
+                ],
+                "x-apifox-orders": [
+                  "num",
+                  "text",
+                  "isSelected"
+                ]
+              },
+              "title": "qos列表"
+            },
+            "keepalive": {
+              "type": "integer",
+              "title": "心跳"
+            },
+            "serverId": {
+              "type": "string",
+              "title": "服务端id"
+            },
+            "user": {
+              "type": "string",
+              "title": "用户名"
+            },
+            "passwd": {
+              "type": "string",
+              "title": "密码"
+            },
+            "ver": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "num": {
+                    "type": "integer",
+                    "title": "版本编号"
+                  },
+                  "text": {
+                    "type": "string",
+                    "title": "版本名称"
+                  },
+                  "isSelected": {
+                    "type": "integer",
+                    "title": "是否选择",
+                    "description": "0-未选择，1-选择"
+                  }
+                },
+                "required": [
+                  "num",
+                  "text",
+                  "isSelected"
+                ],
+                "x-apifox-orders": [
+                  "num",
+                  "text",
+                  "isSelected"
+                ]
+              },
+              "title": "版本列表"
+            },
+            "cert": {
+              "type": "object",
+              "properties": {
+                "caFile": {
+                  "type": "string",
+                  "title": "服务器证书"
+                },
+                "certFile": {
+                  "type": "string",
+                  "title": "客户凭据"
+                },
+                "keyFile": {
+                  "type": "string",
+                  "title": "客户密匙凭据"
+                }
+              },
+              "required": [
+                "caFile",
+                "certFile",
+                "keyFile"
+              ],
+              "x-apifox-orders": [
+                "caFile",
+                "certFile",
+                "keyFile"
+              ],
+              "title": "证书"
+            },
+            "ssl": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "num": {
+                    "type": "integer",
+                    "title": "编号"
+                  },
+                  "text": {
+                    "type": "string",
+                    "title": "名称"
+                  },
+                  "isSelected": {
+                    "type": "integer",
+                    "title": "是否选择"
+                  }
+                },
+                "x-apifox-orders": [
+                  "num",
+                  "text",
+                  "isSelected"
+                ],
+                "required": [
+                  "num",
+                  "text",
+                  "isSelected"
+                ]
+              }
+            },
+            "sslEnable": {
+              "type": "integer",
+              "title": "是否开启ssl",
+              "description": "0-禁用， 1-启用"
+            }
+          },
+          "required": [
+            "host",
+            "addr",
+            "port",
+            "clientId",
+            "qos",
+            "keepalive",
+            "user",
+            "passwd",
+            "ver",
+            "cert",
+            "ssl",
+            "sslEnable"
+          ],
+          "x-apifox-orders": [
+            "host",
+            "addr",
+            "port",
+            "clientId",
+            "qos",
+            "keepalive",
+            "serverId",
+            "user",
+            "passwd",
+            "ver",
+            "cert",
+            "sslEnable",
+            "ssl"
+          ]
+        },
+        "required": true,
+        "mediaType": "",
+        "examples": [
+          {
+            "name": "示例 1",
+            "value": "{\r\n    \"host\": [\r\n        {\r\n            \"num\": 0,\r\n            \"text\": \"mqtts://\",\r\n            \"isSelected\": 1\r\n        },\r\n        {\r\n            \"num\": 1,\r\n            \"text\": \"mqtt://\",\r\n            \"isSelected\": 0\r\n        }\r\n    ],\r\n    \"addr\": \"192.168.1.10\",\r\n    \"port\": 1883,\r\n    \"clientId\": \"JBYUAD-8AF33CB25E899\",\r\n    \"qos\": [\r\n        {\r\n            \"num\": 0,\r\n            \"text\": \"QOS 0\",\r\n            \"isSelected\": 0\r\n        },\r\n        {\r\n            \"num\": 1,\r\n            \"text\": \"QOS 1\",\r\n            \"isSelected\": 0\r\n        },\r\n        {\r\n            \"num\": 2,\r\n            \"text\": \"QOS 2\",\r\n            \"isSelected\": 1\r\n        }\r\n    ],\r\n    \"keepalive\": 10,\r\n    \"serverId\": \"server12345678\",\r\n    \"user\": \"admin\",\r\n    \"passwd\": \"J100y@ups.2025\",\r\n    \"ver\": [\r\n        {\r\n            \"num\": 0,\r\n            \"text\": \"3.1.1\",\r\n            \"isSelected\": 1\r\n        },\r\n        {\r\n            \"num\": 1,\r\n            \"text\": \"5.0\",\r\n            \"isSelected\": 0\r\n        }\r\n    ],\r\n    \"cert\": {\r\n        \"caFile\": \"ca-cert.pem\",\r\n        \"certFile\": \"client-cert.pem\",\r\n        \"keyFile\": \"client-key.pem\"\r\n    },\r\n    \"ssl\": {\r\n        \"enable\": 1,\r\n        \"list\": [\r\n            {\r\n                \"num\": 0,\r\n                \"text\": \"不认证\",\r\n                \"isSelected\": 0\r\n            },\r\n            {\r\n                \"num\": 1,\r\n                \"text\": \"服务器认证\",\r\n                \"isSelected\": 0\r\n            },\r\n            {\r\n                \"num\": 2,\r\n                \"text\": \"双向认证\",\r\n                \"isSelected\": 1\r\n            }\r\n        ]\r\n    }\r\n}",
+            "mediaType": "application/json"
+          }
+        ],
+        "oasExtensions": ""
+      },
+      "responses": [
+        {
+          "id": "152223842",
+          "name": "成功",
+          "code": 200,
+          "contentType": "json",
+          "jsonSchema": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "integer",
+                "description": "1-成功"
+              },
+              "msg": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "msg"
+            ],
+            "x-apifox-orders": [
+              "code",
+              "msg"
+            ]
+          },
+          "itemSchema": {},
+          "description": "",
+          "mediaType": "",
+          "headers": []
+        }
+      ],
+      "responseExamples": [
+        {
+          "name": "成功示例",
+          "responseId": "152223842",
+          "data": "{\r\n    \"code\": 1,\r\n    \"msg\": \"\"\r\n}",
+          "id": "01a13842-8583-7008-bf8d-e43a9d17364c"
+        }
+      ],
+      "codeSamples": []
+    },
+    {
+      "id": 524201696,
+      "name": "获取PLC参数",
+      "method": "get",
+      "path": "/api/getPlc",
+      "status": "developing",
+      "folderId": 91758701,
+      "moduleId": 8255496,
+      "updatedAt": "2026-10-23T02:38:20.000Z",
+      "description": "",
+      "operationId": "",
+      "tags": [],
+      "parameters": {},
+      "commonParameters": {
+        "query": [],
+        "body": [],
+        "cookie": [],
+        "header": []
+      },
+      "auth": {},
+      "requestBody": {
+        "type": "none",
+        "parameters": [],
+        "required": true,
+        "mediaType": "",
+        "examples": [],
+        "oasExtensions": ""
+      },
+      "responses": [
+        {
+          "id": "129095678",
+          "name": "成功",
+          "code": 200,
+          "contentType": "json",
+          "jsonSchema": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "integer"
+              },
+              "msg": {
+                "type": "string"
+              },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "ip": {
+                    "type": "string"
+                  },
+                  "port": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "ip",
+                  "port"
+                ],
+                "x-apifox-orders": [
+                  "ip",
+                  "port"
+                ]
+              }
+            },
+            "required": [
+              "code",
+              "msg",
+              "data"
+            ],
+            "x-apifox-orders": [
+              "code",
+              "msg",
+              "data"
+            ]
+          },
+          "itemSchema": {},
+          "description": "",
+          "mediaType": "",
+          "headers": []
+        }
+      ],
+      "responseExamples": [
+        {
+          "name": "成功示例",
+          "responseId": "129095678",
+          "data": "{\r\n    \"code\": 1,\r\n    \"msg\": \"成功获取！\",\r\n    \"data\": {\r\n        \"ip\": \"192.168.10.88\",\r\n        \"port\": \"502\"\r\n    }\r\n}",
+          "id": "01a13843-e4fb-756f-b086-ea18a489a776"
+        }
+      ],
+      "codeSamples": []
+    },
+    {
+      "id": 524205897,
+      "name": "设置PLC参数",
+      "method": "post",
+      "path": "/api/setPlc",
+      "status": "developing",
+      "folderId": 91758701,
+      "moduleId": 8255496,
+      "updatedAt": "2026-10-23T02:15:08.000Z",
+      "description": "",
+      "operationId": "",
+      "tags": [],
+      "parameters": {},
+      "commonParameters": {
+        "query": [],
+        "body": [],
+        "cookie": [],
+        "header": []
+      },
+      "auth": {},
+      "requestBody": {
+        "type": "application/json",
+        "parameters": [],
+        "jsonSchema": {
+          "type": "object",
+          "properties": {
+            "ip": {
+              "type": "string",
+              "title": "ip"
+            },
+            "port": {
+              "type": "integer",
+              "title": "port"
+            }
+          },
+          "required": [
+            "ip",
+            "port"
+          ],
+          "x-apifox-orders": [
+            "ip",
+            "port"
+          ]
+        },
+        "required": true,
+        "mediaType": "",
+        "examples": [
+          {
+            "mediaType": "application/json",
+            "value": "{\r\n    \"ip\": \"192.168.10.88\",\r\n    \"port\": \"502\"\r\n}",
+            "name": "示例 1"
+          }
+        ],
+        "oasExtensions": ""
+      },
+      "responses": [
+        {
+          "id": "191869405",
+          "name": "成功",
+          "code": 200,
+          "contentType": "json",
+          "jsonSchema": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "integer"
+              },
+              "msg": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "msg"
+            ],
+            "x-apifox-orders": [
+              "code",
+              "msg"
+            ]
+          },
+          "itemSchema": {},
+          "description": "",
+          "mediaType": "",
+          "headers": []
+        }
+      ],
+      "responseExamples": [
+        {
+          "name": "成功示例",
+          "responseId": "191869405",
+          "data": "{\r\n    \"code\": 1,\r\n    \"msg\": \"\"\r\n}",
+          "id": "01a13848-b1b6-7162-8a99-a45577eeda9b"
+        }
+      ],
+      "codeSamples": []
+    },
+    {
+      "id": 524207742,
+      "name": "获取摄像头参数",
+      "method": "get",
+      "path": "/api/getCamera",
+      "status": "developing",
+      "folderId": 91758701,
+      "moduleId": 8255496,
+      "updatedAt": "2026-11-16T06:57:07.000Z",
+      "description": "",
+      "operationId": "",
+      "tags": [],
+      "parameters": {},
+      "commonParameters": {
+        "query": [],
+        "body": [],
+        "cookie": [],
+        "header": []
+      },
+      "auth": {},
+      "requestBody": {
+        "type": "none",
+        "parameters": [],
+        "required": true,
+        "mediaType": "",
+        "examples": [],
+        "oasExtensions": ""
+      },
+      "responses": [
+        {
+          "id": "110194077",
+          "name": "成功",
+          "code": 200,
+          "contentType": "json",
+          "jsonSchema": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "integer"
+              },
+              "msg": {
+                "type": "string"
+              },
+              "data": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer",
+                      "title": "摄像机id",
+                      "description": "0-舱内摄像头 1-舱门摄像头 2-舱外摄像头"
+                    },
+                    "name": {
+                      "type": "string",
+                      "title": "摄像机名称",
+                      "description": "名称"
+                    },
+                    "rtsp": {
+                      "type": "string",
+                      "title": "rtsp url",
+                      "description": "rtsp url"
+                    },
+                    "disabled": {
+                      "type": "integer",
+                      "title": "是否禁用推流",
+                      "description": "0-不禁用  1-禁用"
+                    },
+                    "isPushing": {
+                      "type": "boolean",
+                      "title": "是否在推流",
+                      "description": "0-没有推流 ，  1-正在推流"
+                    },
+                    "flv": {
+                      "type": "string",
+                      "title": "flv视频流",
+                      "description": "可以播放的http视频流"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "disabled",
+                    "rtsp",
+                    "isPushing",
+                    "flv"
+                  ],
+                  "x-apifox-orders": [
+                    "id",
+                    "name",
+                    "disabled",
+                    "rtsp",
+                    "isPushing",
+                    "flv"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "code",
+              "msg",
+              "data"
+            ],
+            "x-apifox-orders": [
+              "code",
+              "msg",
+              "data"
+            ]
+          },
+          "itemSchema": {},
+          "description": "",
+          "mediaType": "",
+          "headers": []
+        }
+      ],
+      "responseExamples": [
+        {
+          "name": "成功示例",
+          "responseId": "110194077",
+          "data": "{\r\n    \"code\": 1,\r\n    \"msg\": \"\",\r\n    \"data\": {\r\n        \"camera\": [\r\n            {\r\n                \"id\": 0,\r\n                \"name\": \"舱内摄像头\",\r\n                \"disabled\": 0,\r\n                \"rtsp\": \"rtsp://admin:gxxwkj2012@192.168.10.64:554/h.264/ch1/main/av_stream\",\r\n                \"isPushing\": 1,\r\n                \"flv\": \"http://192.168.10.188:1401/live/1.live.flv\"\r\n            },\r\n            {\r\n                \"id\": 1,\r\n                \"name\": \"舱门摄像头\",\r\n                \"disabled\": 0,\r\n                \"rtsp\": \"rtsp://admin:gxxwkj2012@192.168.10.64:554/h.264/ch1/main/av_stream\",\r\n                \"isPushing\": 1,\r\n                \"flv\": \"http://192.168.10.188:1401/live/2.live.flv\"\r\n            },\r\n            {\r\n                \"id\": 2,\r\n                \"name\": \"舱外摄像头\",\r\n                \"disabled\": 0,\r\n                \"rtsp\": \"rtsp://admin:gxxwkj2012@192.168.10.64:554/h.264/ch1/main/av_stream\",\r\n                \"isPushing\": 1,\r\n                \"flv\": \"http://192.168.10.188:1401/live/3.live.flv\"\r\n            }\r\n        ]\r\n    }\r\n}",
+          "id": "01a13849-fe48-72d9-bfeb-6c708e3d9ae8"
+        }
+      ],
+      "codeSamples": []
+    },
+    {
+      "id": 524215377,
+      "name": "设置摄像头参数",
+      "method": "post",
+      "path": "/api/setCamera",
+      "status": "developing",
+      "folderId": 91758701,
+      "moduleId": 8255496,
+      "updatedAt": "2026-11-09T02:27:33.000Z",
+      "description": "",
+      "operationId": "",
+      "tags": [],
+      "parameters": {},
+      "commonParameters": {
+        "query": [],
+        "body": [],
+        "cookie": [],
+        "header": []
+      },
+      "auth": {},
+      "requestBody": {
+        "type": "application/json",
+        "parameters": [],
+        "jsonSchema": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "name": {
+                "type": "string"
+              },
+              "rtsp": {
+                "type": "string"
+              },
+              "disabled": {
+                "type": "integer",
+                "description": "0-不禁用  1-禁用",
+                "title": "是否禁用推流"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "disabled",
+              "rtsp"
+            ],
+            "x-apifox-orders": [
+              "id",
+              "name",
+              "disabled",
+              "rtsp"
+            ]
+          }
+        },
+        "required": true,
+        "mediaType": "",
+        "examples": [
+          {
+            "mediaType": "application/json",
+            "value": "[\r\n    {\r\n        \"id\": 0,\r\n        \"name\": \"舱内摄像头\",\r\n        \"disabled\": 1,\r\n        \"rtsp\": \"rtsp://admin:gxxwkj2012@192.168.10.64:554/h.264/ch1/main/av_stream\"\r\n    },\r\n    {\r\n        \"id\": 1,\r\n        \"name\": \"舱门摄像头\",\r\n        \"disabled\": 1,\r\n        \"rtsp\": \"rtsp://admin:gxxwkj2012@192.168.10.64:554/h.264/ch1/main/av_stream\"\r\n    },\r\n    {\r\n        \"id\": 2,\r\n        \"name\": \"舱外摄像头\",\r\n        \"disabled\": 1,\r\n        \"rtsp\": \"rtsp://admin:gxxwkj2012@192.168.10.64:554/h.264/ch1/main/av_stream\"\r\n    }\r\n]",
+            "name": "示例 1"
+          }
+        ],
+        "oasExtensions": ""
+      },
+      "responses": [
+        {
+          "id": "183664261",
+          "name": "成功",
+          "code": 200,
+          "contentType": "json",
+          "jsonSchema": {
+            "type": "object",
+            "properties": {}
+          },
+          "itemSchema": {},
+          "description": "",
+          "mediaType": "",
+          "headers": []
+        }
+      ],
+      "responseExamples": [],
+      "codeSamples": []
+    },
+    {
+      "id": 524251232,
+      "name": "获取运行参数",
+      "method": "get",
+      "path": "/api/getRunStatus",
+      "status": "developing",
+      "folderId": 91758701,
+      "moduleId": 8255496,
+      "updatedAt": "2026-11-20T06:51:21.000Z",
+      "description": "",
+      "operationId": "",
+      "tags": [],
+      "parameters": {},
+      "commonParameters": {
+        "query": [],
+        "body": [],
+        "cookie": [],
+        "header": []
+      },
+      "auth": {},
+      "requestBody": {
+        "type": "none",
+        "parameters": [],
+        "required": true,
+        "mediaType": "",
+        "examples": [],
+        "oasExtensions": ""
+      },
+      "responses": [
+        {
+          "id": "143556584",
+          "name": "成功",
+          "code": 200,
+          "contentType": "json",
+          "jsonSchema": {
+            "type": "object",
+            "properties": {
+              "data": {
+                "type": "object",
+                "properties": {
+                  "outTemp": {
+                    "type": "number",
+                    "title": "舱外温度",
+                    "description": "℃"
+                  },
+                  "outHumidity": {
+                    "type": "number",
+                    "title": "舱外湿度",
+                    "description": "%RH"
+                  },
+                  "outWind": {
+                    "type": "integer",
+                    "title": "舱外风速",
+                    "description": "m/s"
+                  },
+                  "outWindDir": {
+                    "type": "integer",
+                    "title": "舱外风向",
+                    "description": "角度"
+                  },
+                  "rainfall": {
+                    "type": "integer",
+                    "title": "雨量",
+                    "description": "0-没有雨   1-有雨"
+                  },
+                  "light": {
+                    "type": "integer",
+                    "title": "灯光状态",
+                    "description": "  0-打开   1-关闭"
+                  },
+                  "lift": {
+                    "type": "integer",
+                    "description": "10-已降落  11-升起中 20-已升起  21-下降中",
+                    "title": "升降机状态"
+                  },
+                  "rc": {
+                    "type": "integer",
+                    "description": "0-关闭  1-打开",
+                    "title": "遥控机状态"
+                  },
+                  "haveUav": {
+                    "type": "integer",
+                    "description": "0-无  1-有",
+                    "title": "是否有无人机"
+                  },
+                  "battery": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "num": {
+                          "type": "number",
+                          "title": "电池槽位"
+                        },
+                        "exist": {
+                          "type": "number",
+                          "title": "电池是否存在",
+                          "description": "0-不存在，1-存在"
+                        }
+                      },
+                      "x-apifox-orders": [
+                        "num",
+                        "exist"
+                      ],
+                      "required": [
+                        "num",
+                        "exist"
+                      ]
+                    },
+                    "title": "电池槽状态",
+                    "description": "每一个数字代表当前的槽位是否有电池，\"110\"-表示 1号槽位有，2号槽有，3号槽没有，以此类推\n"
+                  },
+                  "door": {
+                    "type": "integer",
+                    "description": "10-舱门已打开  20-舱门己关闭  30-舱门打开中  40\t-舱门关闭中  50-舱门故障",
+                    "title": "舱门状态"
+                  },
+                  "ac": {
+                    "type": "integer",
+                    "description": "0-没启动  1-启动",
+                    "title": "压缩机是否启动"
+                  },
+                  "emgStop": {
+                    "type": "integer",
+                    "description": "0-没启动  1-启动",
+                    "title": "紧急按钮是否启动 "
+                  },
+                  "workStatus": {
+                    "type": "number",
+                    "title": "工作状态",
+                    "description": "0-空闲当中  1-运行中  2-故障"
+                  },
+                  "innerHumidity": {
+                    "type": "number",
+                    "title": "舱内湿度",
+                    "description": "%RH"
+                  },
+                  "innerTemp": {
+                    "type": "number",
+                    "title": "舱内温度",
+                    "description": "℃，其实也是空调给出来的温度"
+                  },
+                  "yellowLed": {
+                    "type": "integer",
+                    "title": "机场黄灯",
+                    "description": "0-关闭，1-开启，2-慢闪，3-快闪"
+                  },
+                  "greenLed": {
+                    "type": "integer",
+                    "title": "机场绿灯",
+                    "description": "0-关闭，1-开启，2-慢闪，3-快闪"
+                  },
+                  "redLed": {
+                    "type": "integer",
+                    "title": "机场红灯",
+                    "description": "0-关闭，1-开启，2-慢闪，3-快闪"
+                  },
+                  "dockUptime": {
+                    "type": "string",
+                    "title": "机巢运行时长",
+                    "description": "格式是 “xx天xx时xx分xx秒”"
+                  },
+                  "cpuUsege": {
+                    "type": "string",
+                    "title": "cpu使用率",
+                    "description": "示例：\"36.8%\""
+                  },
+                  "memFree": {
+                    "type": "string",
+                    "title": "内存剩余量",
+                    "description": "示例：\"3.4 GB\""
+                  },
+                  "diskFree": {
+                    "type": "string",
+                    "title": "硬盘剩余量",
+                    "description": "示例：\"10 GB\""
+                  },
+                  "workMsg": {
+                    "type": "string",
+                    "title": "具体工作状态描述",
+                    "description": "工作状态的具体描述"
+                  },
+                  "lastAction": {
+                    "type": "string",
+                    "title": "最后操作名称"
+                  },
+                  "lastActionSrc": {
+                    "type": "string",
+                    "title": "最后操作来源"
+                  },
+                  "lastActionTime": {
+                    "type": "string",
+                    "title": "最后操作时间"
+                  }
+                },
+                "required": [
+                  "innerTemp",
+                  "innerHumidity",
+                  "outTemp",
+                  "outHumidity",
+                  "outWind",
+                  "outWindDir",
+                  "rainfall",
+                  "light",
+                  "lift",
+                  "rc",
+                  "haveUav",
+                  "battery",
+                  "door",
+                  "ac",
+                  "emgStop",
+                  "workStatus",
+                  "yellowLed",
+                  "greenLed",
+                  "redLed",
+                  "dockUptime",
+                  "cpuUsege",
+                  "memFree",
+                  "diskFree",
+                  "workMsg",
+                  "lastAction",
+                  "lastActionSrc",
+                  "lastActionTime"
+                ],
+                "x-apifox-orders": [
+                  "innerTemp",
+                  "innerHumidity",
+                  "outTemp",
+                  "outHumidity",
+                  "outWind",
+                  "outWindDir",
+                  "rainfall",
+                  "light",
+                  "lift",
+                  "rc",
+                  "haveUav",
+                  "door",
+                  "ac",
+                  "emgStop",
+                  "battery",
+                  "workStatus",
+                  "workMsg",
+                  "yellowLed",
+                  "greenLed",
+                  "redLed",
+                  "dockUptime",
+                  "cpuUsege",
+                  "memFree",
+                  "diskFree",
+                  "lastAction",
+                  "lastActionSrc",
+                  "lastActionTime"
+                ]
+              }
+            },
+            "required": [
+              "data"
+            ],
+            "x-apifox-orders": [
+              "data"
+            ]
+          },
+          "itemSchema": {},
+          "description": "",
+          "mediaType": "",
+          "headers": []
+        }
+      ],
+      "responseExamples": [
+        {
+          "name": "成功示例",
+          "responseId": "143556584",
+          "data": "{\r\n    \"data\": {\r\n        \"Temperature\": 29.10,\r\n        \"Humidity\": 41.40,\r\n        \"outTemp\": 29.10,\r\n        \"outHumidity\": 41.40,\r\n        \"outWind\": 3.0,\r\n        \"outWindDir\": 180.0,\r\n        \"rainfall\": 1.0,\r\n        \"light\": 1,\r\n        \"lift\": 11,\r\n        \"rc\": 0.0,\r\n        \"haveUav\": 0,\r\n        \"battery\": [\r\n            {\r\n                \"num\": 0,\r\n                \"exist\": 0\r\n            },\r\n            {\r\n                \"num\": 1,\r\n                \"exist\": 1\r\n            },\r\n            {\r\n                \"num\": 2,\r\n                \"exist\": 1\r\n            }\r\n        ],\r\n        \"door\": 10,\r\n        \"mvUav0\": 10,\r\n        \"ac\": 1,\r\n        \"emgStop\": 0\r\n    }\r\n}",
+          "id": "01a1386b-e609-70e8-a204-274e15cf1aea"
+        }
+      ],
+      "codeSamples": []
+    },
+    {
+      "id": 524418471,
+      "name": "获取PLC错误代码",
+      "method": "get",
+      "path": "/api/getPlcErr",
+      "status": "developing",
+      "folderId": 91758701,
+      "moduleId": 8255496,
+      "updatedAt": "2026-10-29T02:39:35.000Z",
+      "description": "",
+      "operationId": "",
+      "tags": [],
+      "parameters": {},
+      "commonParameters": {
+        "query": [],
+        "body": [],
+        "cookie": [],
+        "header": []
+      },
+      "auth": {},
+      "requestBody": {
+        "type": "application/json",
+        "parameters": [],
+        "jsonSchema": {
+          "type": "object",
+          "properties": {}
+        },
+        "required": true,
+        "mediaType": "",
+        "examples": [],
+        "oasExtensions": ""
+      },
+      "responses": [
+        {
+          "id": "106473120",
+          "name": "成功",
+          "code": 200,
+          "contentType": "json",
+          "jsonSchema": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "integer"
+              },
+              "msg": {
+                "type": "string"
+              },
+              "data": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer",
+                      "title": "轴号"
+                    },
+                    "name": {
+                      "type": "string",
+                      "title": "轴名称"
+                    },
+                    "axisStatusErr": {
+                      "type": "string",
+                      "title": "轴状态错误代码"
+                    },
+                    "servoErrorErr": {
+                      "type": "string",
+                      "title": "伺服轴-伺服错误代码"
+                    },
+                    "servoAxisErr": {
+                      "type": "string",
+                      "title": "伺服轴-轴错误代码"
+                    },
+                    "axisPowerErr": {
+                      "type": "string",
+                      "title": "轴使能错误代码"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "axisPowerErr",
+                    "axisStatusErr",
+                    "servoErrorErr",
+                    "servoAxisErr"
+                  ],
+                  "x-apifox-orders": [
+                    "id",
+                    "name",
+                    "axisPowerErr",
+                    "axisStatusErr",
+                    "servoErrorErr",
+                    "servoAxisErr"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "code",
+              "msg",
+              "data"
+            ],
+            "x-apifox-orders": [
+              "code",
+              "msg",
+              "data"
+            ]
+          },
+          "itemSchema": {},
+          "description": "",
+          "mediaType": "",
+          "headers": []
+        }
+      ],
+      "responseExamples": [
+        {
+          "name": "成功示例",
+          "responseId": "106473120",
+          "data": "{\r\n\t\"code\": 1,\r\n\t\"msg\": \"\",\r\n\t\"data\": [\r\n\t\t{\r\n\t\t\t\"id\": 0,\r\n\t\t\t\"name\": \"机械臂X轴\",\r\n\t\t\t\"axisPowerErr\": \"0\",\r\n\t\t\t\"axisStatusErr\": \"0\",\r\n\t\t\t\"servoErrorErr\": \"0\",\r\n\t\t\t\"servoAxisErr\": \"0\"\r\n\t\t},\r\n\t\t{\r\n\t\t\t\"id\": 1,\r\n\t\t\t\"name\": \"机械臂Y轴\",\r\n\t\t\t\"axisPowerErr\": \"0\",\r\n\t\t\t\"axisStatusErr\": \"0\",\r\n\t\t\t\"servoErrorErr\": \"0\",\r\n\t\t\t\"servoAxisErr\": \"0\"\r\n\t\t},\r\n\t\t{\r\n\t\t\t\"id\": 2,\r\n\t\t\t\"name\": \"机械臂Z轴\",\r\n\t\t\t\"axisPowerErr\": \"0\",\r\n\t\t\t\"axisStatusErr\": \"0\",\r\n\t\t\t\"servoErrorErr\": \"0\",\r\n\t\t\t\"servoAxisErr\": \"0\"\r\n\t\t},\r\n\t\t{\r\n\t\t\t\"id\": 3,\r\n\t\t\t\"name\": \"升降平台\",\r\n\t\t\t\"axisPowerErr\": \"0\",\r\n\t\t\t\"axisStatusErr\": \"0\",\r\n\t\t\t\"servoErrorErr\": \"0\",\r\n\t\t\t\"servoAxisErr\": \"0\"\r\n\t\t},\r\n\t\t{\r\n\t\t\t\"id\": 4,\r\n\t\t\t\"name\": \"归中X轴\",\r\n\t\t\t\"axisPowerErr\": \"0\",\r\n\t\t\t\"axisStatusErr\": \"0\",\r\n\t\t\t\"servoErrorErr\": \"0\",\r\n\t\t\t\"servoAxisErr\": \"0\"\r\n\t\t},\r\n\t\t{\r\n\t\t\t\"id\": 5,\r\n\t\t\t\"name\": \"归中Y轴\",\r\n\t\t\t\"axisPowerErr\": \"0\",\r\n\t\t\t\"axisStatusErr\": \"0\",\r\n\t\t\t\"servoErrorErr\": \"0\",\r\n\t\t\t\"servoAxisErr\": \"0\"\r\n\t\t},\r\n\t\t{\r\n\t\t\t\"id\": 6,\r\n\t\t\t\"name\": \"收桨X轴\",\r\n\t\t\t\"axisPowerErr\": \"0\",\r\n\t\t\t\"axisStatusErr\": \"0\",\r\n\t\t\t\"servoErrorErr\": \"0\",\r\n\t\t\t\"servoAxisErr\": \"0\"\r\n\t\t},\r\n\t\t{\r\n\t\t\t\"id\": 7,\r\n\t\t\t\"name\": \"收桨Y轴\",\r\n\t\t\t\"axisPowerErr\": \"0\",\r\n\t\t\t\"axisStatusErr\": \"0\",\r\n\t\t\t\"servoErrorErr\": \"0\",\r\n\t\t\t\"servoAxisErr\": \"0\"\r\n\t\t},\r\n\t\t{\r\n\t\t\t\"id\": 8,\r\n\t\t\t\"name\": \"起落架固定器\",\r\n\t\t\t\"axisPowerErr\": \"0\",\r\n\t\t\t\"axisStatusErr\": \"0\",\r\n\t\t\t\"servoErrorErr\": \"0\",\r\n\t\t\t\"servoAxisErr\": \"0\"\r\n\t\t},\r\n\t\t{\r\n\t\t\t\"id\": 9,\r\n\t\t\t\"name\": \"舱门\",\r\n\t\t\t\"axisPowerErr\": \"0\",\r\n\t\t\t\"axisStatusErr\": \"0\",\r\n\t\t\t\"servoErrorErr\": \"0\",\r\n\t\t\t\"servoAxisErr\": \"0\"\r\n\t\t}\r\n\t]\r\n}",
+          "id": "01a166f8-9fbe-7455-be2f-fb636e7c8f36"
+        }
+      ],
+      "codeSamples": []
+    },
+    {
+      "id": 524542209,
+      "name": "上传证书",
+      "method": "post",
+      "path": "/api/uploadCert",
+      "status": "developing",
+      "folderId": 91758701,
+      "moduleId": 8255496,
+      "updatedAt": "2026-10-19T03:12:55.000Z",
+      "description": "",
+      "operationId": "",
+      "tags": [],
+      "parameters": {},
+      "commonParameters": {
+        "query": [],
+        "body": [],
+        "cookie": [],
+        "header": []
+      },
+      "auth": {},
+      "requestBody": {
+        "type": "application/json",
+        "parameters": [],
+        "jsonSchema": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "object",
+            "properties": {
+              "num": {
+                "type": "integer",
+                "title": "证书编号",
+                "description": "0-服务器证书  1-cleint cert证书  2-client key证书"
+              },
+              "text": {
+                "type": "string",
+                "title": "证书内容",
+                "description": "base64加密过的证书"
+              }
+            },
+            "x-apifox-orders": [
+              "num",
+              "text"
+            ],
+            "required": [
+              "num",
+              "text"
+            ]
+          }
+        },
+        "required": true,
+        "mediaType": "",
+        "examples": [],
+        "oasExtensions": ""
+      },
+      "responses": [
+        {
+          "id": "153159994",
+          "name": "成功",
+          "code": 200,
+          "contentType": "json",
+          "jsonSchema": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "integer"
+              },
+              "msg": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "msg"
+            ],
+            "x-apifox-orders": [
+              "code",
+              "msg"
+            ]
+          },
+          "itemSchema": {},
+          "description": "",
+          "mediaType": "",
+          "headers": []
+        }
+      ],
+      "responseExamples": [
+        {
+          "name": "成功示例",
+          "responseId": "153159994",
+          "data": "{\r\n    \"code\":1,\r\n    \"msg\":\"\"\r\n}",
+          "id": "01a139e2-5d50-77b9-b2d2-1294fd249e44"
+        }
+      ],
+      "codeSamples": []
+    },
+    {
+      "id": 524542489,
+      "name": "重启软件",
+      "method": "post",
+      "path": "/api/reboot",
+      "status": "developing",
+      "folderId": 91758701,
+      "moduleId": 8255496,
+      "updatedAt": "2026-10-23T09:59:35.000Z",
+      "description": "",
+      "operationId": "",
+      "tags": [],
+      "parameters": {},
+      "commonParameters": {
+        "query": [],
+        "body": [],
+        "cookie": [],
+        "header": []
+      },
+      "auth": {},
+      "requestBody": {
+        "type": "application/json",
+        "parameters": [],
+        "jsonSchema": {
+          "type": "object",
+          "properties": {
+            "isSystem": {
+              "type": "integer",
+              "title": "是否重启系统",
+              "description": "0-重启软件，1-重启工控机系统。不穿默认是0"
+            }
+          },
+          "x-apifox-orders": [
+            "isSystem"
+          ]
+        },
+        "required": true,
+        "mediaType": "",
+        "examples": [],
+        "oasExtensions": ""
+      },
+      "responses": [
+        {
+          "id": "150280428",
+          "name": "成功",
+          "code": 200,
+          "contentType": "json",
+          "jsonSchema": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "integer"
+              },
+              "msg": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "msg"
+            ],
+            "x-apifox-orders": [
+              "code",
+              "msg"
+            ]
+          },
+          "itemSchema": {},
+          "description": "",
+          "mediaType": "",
+          "headers": []
+        }
+      ],
+      "responseExamples": [
+        {
+          "name": "成功示例",
+          "responseId": "150280428",
+          "data": "{\r\n    \"code\":1,\r\n    \"msg\":\"\"\r\n}",
+          "id": "01a139e3-7ece-749c-9903-6fa10ac064ef"
+        }
+      ],
+      "codeSamples": []
+    },
+    {
+      "id": 527970847,
+      "name": "设置系统参数",
+      "method": "post",
+      "path": "/api/setSystem",
+      "status": "developing",
+      "folderId": 91758701,
+      "moduleId": 8255496,
+      "updatedAt": "2026-10-27T08:16:54.000Z",
+      "description": "",
+      "operationId": "",
+      "tags": [],
+      "parameters": {},
+      "commonParameters": {
+        "query": [],
+        "body": [],
+        "cookie": [],
+        "header": []
+      },
+      "auth": {},
+      "requestBody": {
+        "type": "application/json",
+        "parameters": [],
+        "jsonSchema": {
+          "type": "object",
+          "properties": {
+            "reportInterval": {
+              "type": "integer",
+              "title": "上报时间间隔",
+              "description": "各种传感器、机巢状态的定时上传时间间隔"
+            }
+          },
+          "required": [
+            "reportInterval"
+          ],
+          "x-apifox-orders": [
+            "reportInterval"
+          ]
+        },
+        "required": true,
+        "mediaType": "",
+        "examples": [
+          {
+            "mediaType": "application/json",
+            "value": "{\r\n    \"reportInterval\":30\r\n}",
+            "name": "示例 1"
+          }
+        ],
+        "oasExtensions": ""
+      },
+      "responses": [
+        {
+          "id": "140719925",
+          "name": "成功",
+          "code": 200,
+          "contentType": "json",
+          "jsonSchema": {
+            "type": "object",
+            "properties": {}
+          },
+          "itemSchema": {},
+          "description": "",
+          "mediaType": "",
+          "headers": []
+        }
+      ],
+      "responseExamples": [],
+      "codeSamples": []
+    },
+    {
+      "id": 528622000,
+      "name": "启动视频",
+      "method": "post",
+      "path": "/api/startStream",
+      "status": "developing",
+      "folderId": 91758701,
+      "moduleId": 8255496,
+      "updatedAt": "2026-10-26T07:44:31.000Z",
+      "description": "",
+      "operationId": "",
+      "tags": [],
+      "parameters": {},
+      "commonParameters": {
+        "query": [],
+        "body": [],
+        "cookie": [],
+        "header": []
+      },
+      "auth": {},
+      "requestBody": {
+        "type": "application/json",
+        "parameters": [],
+        "jsonSchema": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          },
+          "title": "摄像机编号列表"
+        },
+        "required": true,
+        "mediaType": "",
+        "examples": [],
+        "oasExtensions": ""
+      },
+      "responses": [
+        {
+          "id": "124128690",
+          "name": "成功",
+          "code": 200,
+          "contentType": "json",
+          "jsonSchema": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "integer"
+              },
+              "msg": {
+                "type": "string"
+              },
+              "data": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer",
+                      "title": "摄像头编号",
+                      "description": "0-舱内摄像头 1-舱门摄像头 2-舱外摄像头"
+                    },
+                    "result": {
+                      "type": "boolean",
+                      "title": "启动结果",
+                      "description": "false - 失败， ture - 成功"
+                    },
+                    "rtsp": {
+                      "type": "string"
+                    },
+                    "rtmp": {
+                      "type": "string"
+                    },
+                    "ws": {
+                      "type": "string"
+                    },
+                    "http": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "result",
+                    "rtsp",
+                    "rtmp",
+                    "ws",
+                    "http"
+                  ],
+                  "x-apifox-orders": [
+                    "id",
+                    "result",
+                    "rtsp",
+                    "rtmp",
+                    "ws",
+                    "http"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "code",
+              "msg",
+              "data"
+            ],
+            "x-apifox-orders": [
+              "code",
+              "msg",
+              "data"
+            ]
+          },
+          "itemSchema": {},
+          "description": "",
+          "mediaType": "",
+          "headers": []
+        }
+      ],
+      "responseExamples": [
+        {
+          "name": "成功示例",
+          "responseId": "124128690",
+          "data": "{\r\n    \"code\":1,\r\n    \"msg\":\"\",\r\n    \"data\":\r\n    [\r\n        {\r\n            \"id\":0,\r\n            \"result\":1\r\n        },\r\n        {\r\n            \"id\":1,\r\n            \"result\":1\r\n        },\r\n        {\r\n            \"id\":2,\r\n            \"result\":1\r\n        }\r\n    ]\r\n}",
+          "id": "01a17602-0d45-7336-b1b7-8d645ca84401"
+        }
+      ],
+      "codeSamples": []
+    },
+    {
+      "id": 528622636,
+      "name": "停止视频",
+      "method": "post",
+      "path": "/api/stopStream",
+      "status": "developing",
+      "folderId": 91758701,
+      "moduleId": 8255496,
+      "updatedAt": "2026-10-26T02:21:41.000Z",
+      "description": "",
+      "operationId": "",
+      "tags": [],
+      "parameters": {},
+      "commonParameters": {
+        "query": [],
+        "body": [],
+        "cookie": [],
+        "header": []
+      },
+      "auth": {},
+      "requestBody": {
+        "type": "application/json",
+        "parameters": [],
+        "jsonSchema": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer"
+              }
+            },
+            "x-apifox-orders": [
+              "id"
+            ]
+          }
+        },
+        "required": true,
+        "mediaType": "",
+        "examples": [
+          {
+            "mediaType": "application/json",
+            "value": "[\r\n    {\r\n        \"id\": 0\r\n    }\r\n]",
+            "name": "示例 1"
+          }
+        ],
+        "oasExtensions": ""
+      },
+      "responses": [
+        {
+          "id": "104949666",
+          "name": "成功",
+          "code": 200,
+          "contentType": "json",
+          "jsonSchema": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "integer"
+              },
+              "msg": {
+                "type": "string"
+              },
+              "data": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer"
+                    },
+                    "result": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "result"
+                  ],
+                  "x-apifox-orders": [
+                    "id",
+                    "result"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "code",
+              "msg",
+              "data"
+            ],
+            "x-apifox-orders": [
+              "code",
+              "msg",
+              "data"
+            ]
+          },
+          "itemSchema": {},
+          "description": "",
+          "mediaType": "",
+          "headers": []
+        }
+      ],
+      "responseExamples": [
+        {
+          "name": "成功示例",
+          "responseId": "104949666",
+          "data": "{\r\n    \"code\": 1,\r\n    \"msg\": \"\",\r\n    \"data\": [\r\n        {\r\n            \"id\": 0,\r\n            \"result\": 1\r\n        },\r\n        {\r\n            \"id\": 1,\r\n            \"result\": 1\r\n        },\r\n        {\r\n            \"id\": 2,\r\n            \"result\": 1\r\n        }\r\n    ]\r\n}",
+          "id": "01a17603-644e-75b5-86cc-e73b41fa1df8"
+        }
+      ],
+      "codeSamples": []
+    },
+    {
+      "id": 535765102,
+      "name": "单步调试",
+      "method": "post",
+      "path": "/api/stepDebug",
+      "status": "developing",
+      "folderId": 91758701,
+      "moduleId": 8255496,
+      "updatedAt": "2026-11-25T03:37:40.000Z",
+      "description": "支持的cmd列表：\n\n| cmd | 功能 |  前提条件  |\n| --- | --- | --- |\n| armToHome | 机械臂移动至Home点 | 如果不在原点，先回到工作原点 |\n| armHomeToZero  | 机械臂从Home点推出至工作区原点 | 机械臂要在home点 |\n| armWorkToZero | 机械臂从工作区回到工作区原点 | 机械臂在工作区 |\n| armToBattery1| 机械臂移动至电池仓1号位 | 如果不在原点，先回到工作原点 |\n| armToBattery2 | 机械臂移动至电池仓2号位 | 如果不在原点，先回到工作原点|\n| armToBattery3 | 机械臂移动至电池仓3号位 | 如果不在原点，先回到工作原点|\n| armToUav | 机械臂移动至M400上方 | 如果不在原点，先回到工作原点|\n| jawGrabFromBattSlot |夹爪下探抓起电池仓的电池 | 机械臂已经移动至电池仓上方 |\n| jawReleaseToBattSlot  | 夹爪下探放下电池到电池仓| 机械臂已经移动至电池仓上方 |\n| jawGrabFromUav |夹爪下探抓起M400的电池 | 机械臂已经移动至无人机上方 |\n| jawReleaseToUav | 夹爪下探放下电池到M400 | 机械臂已经移动至无人机上方 |\n| jawUavPower | 对M400电池按键键短按接长按3秒，开关机 |机械臂已经移动至无人机上方 |\n| jawUavMatch | 对M400电池按键长按5秒，对频 | 如果不在原点，先回到工作原点|\n| liftUp | 停机坪升起状态 | |\n| center| 进行一次归中 | 停机坪要停在上方了 |\n| Propeller |M400进行一次收桨 | 执行\"进行一次归中\"结束才能执行 |\n| jawRelease | 释放夹爪 |   |\n| jawFixed| 紧闭夹爪 |    |\n```\n",
+      "operationId": "",
+      "tags": [],
+      "parameters": {},
+      "commonParameters": {
+        "query": [],
+        "body": [],
+        "cookie": [],
+        "header": []
+      },
+      "auth": {},
+      "requestBody": {
+        "type": "application/json",
+        "parameters": [],
+        "jsonSchema": {
+          "type": "object",
+          "properties": {
+            "cmd": {
+              "type": "string",
+              "title": "单步调试命令",
+              "description": "单步调试命令"
+            },
+            "data": {
+              "type": "object",
+              "properties": {},
+              "x-apifox-orders": []
+            }
+          },
+          "required": [
+            "cmd",
+            "data"
+          ],
+          "x-apifox-orders": [
+            "cmd",
+            "data"
+          ]
+        },
+        "required": true,
+        "mediaType": "",
+        "examples": [
+          {
+            "mediaType": "application/json",
+            "value": "{\r\n    \"cmd\":\"armToHome\",\r\n    \"data\":{\r\n        \r\n    }\r\n}",
+            "name": "示例 1"
+          }
+        ],
+        "oasExtensions": ""
+      },
+      "responses": [
+        {
+          "id": "153943367",
+          "name": "成功",
+          "code": 200,
+          "contentType": "json",
+          "jsonSchema": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "integer",
+                "description": "1-成功，其他失败"
+              },
+              "msg": {
+                "type": "string"
+              },
+              "data": {
+                "type": "object",
+                "properties": {},
+                "x-apifox-orders": []
+              }
+            },
+            "required": [
+              "code",
+              "msg",
+              "data"
+            ],
+            "x-apifox-orders": [
+              "code",
+              "msg",
+              "data"
+            ]
+          },
+          "itemSchema": {},
+          "description": "",
+          "mediaType": "",
+          "headers": []
+        }
+      ],
+      "responseExamples": [
+        {
+          "name": "成功示例",
+          "responseId": "153943367",
+          "data": "{\r\n    \"code\": 1,\r\n    \"msg\": \"\",\r\n    \"data\": {}\r\n}",
+          "id": "01a1cd91-1555-768b-8bfd-dcae69c00f0b"
+        }
+      ],
+      "codeSamples": []
+    },
+    {
+      "id": 535768033,
+      "name": "点动调试",
+      "method": "post",
+      "path": "/api/jobDebug",
+      "status": "developing",
+      "folderId": 91758701,
+      "moduleId": 8255496,
+      "updatedAt": "2026-11-16T08:54:38.000Z",
+      "description": "# 点动模式涉及到更加详细的机械移动，每个轴的坐标请看  “批量获取轴坐标”\n命令列表解释如下：\n\n| 轴号 | 轴名称 | 方向解释 |  \n| --- | --- | --- | \n| 0  | 机械臂X轴 |  direction：-1-左移，1-右移(正向)  |  \n| 1  | 机械臂Y轴 |  direction：-1-后移，1-前移(正向)  |  \n| 2  | 机械臂Z轴 |  direction：-1-下移，1-上移(正向)  |  \n| 3  | 升降平台 |  direction：-1-下移，1-上移(正向)  |  \n| 4  | 归中X轴 |  direction：-1-向外，1-向内(正向)  | \n| 5 | 归中Y轴 | direction：-1-向外，1-向内(正向)  | \n| 6 | 收桨X轴 | direction：-1-向外，1-向内(正向)  | \n| 7 | 收桨Y轴 | direction：-1-向外，1-向内(正向)  | ",
+      "operationId": "",
+      "tags": [],
+      "parameters": {},
+      "commonParameters": {
+        "query": [],
+        "body": [],
+        "cookie": [],
+        "header": []
+      },
+      "auth": {},
+      "requestBody": {
+        "type": "application/json",
+        "parameters": [],
+        "jsonSchema": {
+          "type": "object",
+          "properties": {
+            "num": {
+              "type": "integer",
+              "title": "轴号"
+            },
+            "enable": {
+              "type": "boolean",
+              "title": "轴使能",
+              "description": "false-停止  true-移动"
+            },
+            "direction": {
+              "type": "integer",
+              "title": "运动方向",
+              "description": "参照上面列表说明"
+            }
+          },
+          "required": [
+            "num",
+            "enable",
+            "direction"
+          ],
+          "x-apifox-orders": [
+            "num",
+            "enable",
+            "direction"
+          ]
+        },
+        "required": true,
+        "mediaType": "",
+        "examples": [
+          {
+            "mediaType": "application/json",
+            "value": "{\r\n    \"num\":0,\r\n    \"enable\":true,\r\n    \"direction\": -1\r\n}",
+            "name": "示例 1"
+          }
+        ],
+        "oasExtensions": ""
+      },
+      "responses": [
+        {
+          "id": "194659306",
+          "name": "成功",
+          "code": 200,
+          "contentType": "json",
+          "jsonSchema": {
+            "type": "object",
+            "properties": {}
+          },
+          "itemSchema": {},
+          "description": "",
+          "mediaType": "",
+          "headers": []
+        }
+      ],
+      "responseExamples": [],
+      "codeSamples": []
+    },
+    {
+      "id": 535859905,
+      "name": "批量获取轴坐标",
+      "method": "get",
+      "path": "/api/getAxisPosition",
+      "status": "developing",
+      "folderId": 91758701,
+      "moduleId": 8255496,
+      "updatedAt": "2026-11-19T09:45:55.000Z",
+      "description": "",
+      "operationId": "",
+      "tags": [],
+      "parameters": {},
+      "commonParameters": {
+        "query": [],
+        "body": [],
+        "cookie": [],
+        "header": []
+      },
+      "auth": {},
+      "requestBody": {
+        "type": "none",
+        "parameters": [],
+        "required": true,
+        "mediaType": "",
+        "examples": [],
+        "oasExtensions": ""
+      },
+      "responses": [
+        {
+          "id": "124608621",
+          "name": "成功",
+          "code": 200,
+          "contentType": "json",
+          "jsonSchema": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "integer"
+              },
+              "msg": {
+                "type": "string"
+              },
+              "data": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "num": {
+                      "type": "integer",
+                      "title": "轴号",
+                      "description": "目前是 0-7"
+                    },
+                    "position": {
+                      "type": "string",
+                      "title": "坐标"
+                    }
+                  },
+                  "required": [
+                    "num",
+                    "position"
+                  ],
+                  "x-apifox-orders": [
+                    "num",
+                    "position"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "code",
+              "msg",
+              "data"
+            ],
+            "x-apifox-orders": [
+              "code",
+              "msg",
+              "data"
+            ]
+          },
+          "itemSchema": {},
+          "description": "",
+          "mediaType": "",
+          "headers": []
+        }
+      ],
+      "responseExamples": [
+        {
+          "name": "成功示例",
+          "responseId": "124608621",
+          "data": "{\r\n    \"code\": 0,\r\n    \"msg\": \"success !\",\r\n    \"data\": [\r\n        {\r\n            \"num\": 0,\r\n            \"position\": \"56\"\r\n        },\r\n        {\r\n            \"num\": 1,\r\n            \"position\": \"56\"\r\n        },\r\n        {\r\n            \"num\": 2,\r\n            \"position\": \"56\"\r\n        },\r\n        {\r\n            \"num\": 3,\r\n            \"position\": \"56\"\r\n        },\r\n        {\r\n            \"num\": 4,\r\n            \"position\": \"56\"\r\n        },\r\n        {\r\n            \"num\": 5,\r\n            \"position\": \"56\"\r\n        },\r\n        {\r\n            \"num\": 6,\r\n            \"position\": \"56\"\r\n        },\r\n        {\r\n            \"num\": 7,\r\n            \"position\": \"56\"\r\n        }\r\n    ]\r\n}",
+          "id": "01a1e3cc-b630-73a1-a597-b86a6eb6d132"
+        }
+      ],
+      "codeSamples": []
+    },
+    {
+      "id": 537041253,
+      "name": "获取系统参数",
+      "method": "get",
+      "path": "/api/getSystem",
+      "status": "developing",
+      "folderId": 91758701,
+      "moduleId": 8255496,
+      "updatedAt": "2026-11-16T03:48:51.000Z",
+      "description": "",
+      "operationId": "",
+      "tags": [],
+      "parameters": {},
+      "commonParameters": {
+        "query": [],
+        "body": [],
+        "cookie": [],
+        "header": []
+      },
+      "auth": {},
+      "requestBody": {
+        "type": "none",
+        "parameters": [],
+        "required": true,
+        "mediaType": "",
+        "examples": [],
+        "oasExtensions": ""
+      },
+      "responses": [
+        {
+          "id": "136444442",
+          "name": "成功",
+          "code": 200,
+          "contentType": "json",
+          "jsonSchema": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "integer"
+              },
+              "msg": {
+                "type": "string"
+              },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "deviceId": {
+                    "type": "string",
+                    "title": "设备id"
+                  },
+                  "ver": {
+                    "type": "string",
+                    "title": "固件版本号"
+                  }
+                },
+                "required": [
+                  "deviceId",
+                  "ver"
+                ],
+                "x-apifox-orders": [
+                  "deviceId",
+                  "ver"
+                ]
+              }
+            },
+            "required": [
+              "code",
+              "msg",
+              "data"
+            ],
+            "x-apifox-orders": [
+              "code",
+              "msg",
+              "data"
+            ]
+          },
+          "itemSchema": {},
+          "description": "",
+          "mediaType": "",
+          "headers": []
+        }
+      ],
+      "responseExamples": [
+        {
+          "name": "成功示例",
+          "responseId": "136444442",
+          "data": "{\r\n    \"code\": 0,\r\n    \"msg\": \"\",\r\n    \"data\": {\r\n        \"deviceId\": \"JBYUAD-D32C154FE8989\",\r\n        \"ver\": \"v 1.0.0\"\r\n    }\r\n}",
+          "id": "01a1e26d-5333-75f2-a3fd-6fc999066bcd"
+        }
+      ],
+      "codeSamples": []
+    },
+    {
+      "id": 537397913,
+      "name": "清除错误码",
+      "method": "post",
+      "path": "/api/clearPlcErr",
+      "status": "developing",
+      "folderId": 91758701,
+      "moduleId": 8255496,
+      "updatedAt": "2026-11-19T08:36:04.000Z",
+      "description": "清除错误码，会有 10 个轴可以清理，默认10个轴全部清除，提供一个 “一键清除错误码” 按钮即可，传入直接  []",
+      "operationId": "",
+      "tags": [],
+      "parameters": {},
+      "commonParameters": {
+        "query": [],
+        "body": [],
+        "cookie": [],
+        "header": []
+      },
+      "auth": {},
+      "requestBody": {
+        "type": "application/json",
+        "parameters": [],
+        "jsonSchema": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "description": "默认直接穿 [ ],空的列表就行"
+          }
+        },
+        "required": true,
+        "mediaType": "",
+        "examples": [
+          {
+            "mediaType": "application/json",
+            "value": "[\r\n    0,\r\n    1,\r\n    2,\r\n    3,\r\n    4,\r\n    5,\r\n    6,\r\n    7,\r\n    8\r\n]\r\n// 摩默认是空列表，就会清除全部的错误",
+            "name": "示例 1"
+          }
+        ],
+        "oasExtensions": ""
+      },
+      "responses": [
+        {
+          "id": "129645822",
+          "name": "成功",
+          "code": 200,
+          "contentType": "json",
+          "jsonSchema": {
+            "type": "object",
+            "properties": {}
+          },
+          "itemSchema": {},
+          "description": "",
+          "mediaType": "",
+          "headers": []
+        }
+      ],
+      "responseExamples": [],
+      "codeSamples": []
+    },
+    {
+      "id": 541095252,
+      "name": "获取操作日志",
+      "method": "get",
+      "path": "/api/getActionLog",
+      "status": "developing",
+      "folderId": 91758701,
+      "moduleId": 8255496,
+      "updatedAt": "2026-11-25T07:48:29.000Z",
+      "description": "包含机巢操作、设置、调试的日志",
+      "operationId": "",
+      "tags": [],
+      "parameters": {
+        "query": [
+          {
+            "required": true,
+            "description": "当前页码",
+            "type": "integer",
+            "id": "DqD9JszlrB",
+            "enable": true,
+            "name": "current",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "required": true,
+            "description": "数量 ，支持：10、20、50",
+            "type": "integer",
+            "id": "J0R1NXySRv",
+            "enable": true,
+            "name": "size",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "required": false,
+            "description": "开始时间",
+            "type": "string",
+            "id": "M0LaiqkWxq",
+            "enable": true,
+            "name": "start",
+            "example": "2026-11-25 11:30:30"
+          },
+          {
+            "required": false,
+            "description": "截止时间",
+            "type": "string",
+            "id": "0klhiGpgHQ",
+            "enable": true,
+            "name": "end",
+            "example": "2026-11-25 11:30:30"
+          }
+        ]
+      },
+      "commonParameters": {
+        "query": [],
+        "body": [],
+        "cookie": [],
+        "header": []
+      },
+      "auth": {},
+      "requestBody": {
+        "type": "none",
+        "parameters": [],
+        "required": true,
+        "mediaType": "",
+        "examples": [],
+        "oasExtensions": ""
+      },
+      "responses": [
+        {
+          "id": "170756154",
+          "name": "成功",
+          "code": 200,
+          "contentType": "json",
+          "jsonSchema": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "integer"
+              },
+              "msg": {
+                "type": "string"
+              },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "current": {
+                    "type": "integer"
+                  },
+                  "pages": {
+                    "type": "integer"
+                  },
+                  "records": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "time": {
+                          "type": "string"
+                        },
+                        "level": {
+                          "type": "string"
+                        },
+                        "action": {
+                          "type": "string"
+                        },
+                        "msg": {
+                          "type": "string"
+                        },
+                        "source": {
+                          "type": "string"
+                        },
+                        "tid": {
+                          "type": "string"
+                        }
+                      },
+                      "x-apifox-orders": [
+                        "time",
+                        "level",
+                        "action",
+                        "msg",
+                        "source",
+                        "tid"
+                      ]
+                    }
+                  },
+                  "size": {
+                    "type": "integer"
+                  },
+                  "total": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "current",
+                  "pages",
+                  "records",
+                  "size",
+                  "total"
+                ],
+                "x-apifox-orders": [
+                  "current",
+                  "pages",
+                  "records",
+                  "size",
+                  "total"
+                ]
+              }
+            },
+            "required": [
+              "code",
+              "msg",
+              "data"
+            ],
+            "x-apifox-orders": [
+              "code",
+              "msg",
+              "data"
+            ]
+          },
+          "itemSchema": {},
+          "description": "",
+          "mediaType": "",
+          "headers": []
+        }
+      ],
+      "responseExamples": [
+        {
+          "name": "成功示例",
+          "responseId": "170756154",
+          "data": "{\r\n    \"code\": 1,\r\n    \"msg\": \"success ！\",\r\n    \"data\": {\r\n        \"current\": 0,\r\n        \"pages\": 20,\r\n        \"records\": [\r\n            {\r\n                \"time\": \"2026-08-12\",\r\n                \"level\": \"Err\",\r\n                \"action\": \"acOff\",\r\n                \"msg\": \"关闭空调压缩机失败\",\r\n                \"source\": \"http\",\r\n                \"tid\": \"6a7bfe89-c386-4043-b600-b518e10096cc\"\r\n            }\r\n        ],\r\n        \"size\": 50,\r\n        \"total\": 1500\r\n    }\r\n}",
+          "id": "01a2117b-ddc8-7336-8f50-977136d9c414"
+        }
+      ],
+      "codeSamples": []
+    },
+    {
+      "id": 541900285,
+      "name": "读取初始坐标",
+      "method": "get",
+      "path": "/api/getInitialPosition",
+      "status": "developing",
+      "folderId": 91758701,
+      "moduleId": 8255496,
+      "updatedAt": "2026-11-28T07:59:26.000Z",
+      "description": "\n目前支持的初始化坐标，后续如有增加，将会继续，相关信息需要从api接口获取\n\n| 名称列表 |  |\n| --- | --- |\n| 电池仓1号位机械臂X轴 |  |\n| 电池仓2号位机械臂X轴 | |\n| 电池仓3号位机械臂X轴 | |\n| 电池仓机械臂Y轴 |  |\n| 电池仓机械臂Z轴 |  |\n| M400机械臂X轴 |  |\n| M400机械臂Y轴 |  |\n| M400机械臂Z轴 |  |\n| M400机械臂Z轴 |  |\n| 机身按钮机械臂X轴 |  |\n| 机身按钮机械臂Y轴 |  |\n| 机身按钮机械臂Z轴 |  |\n| 机身按钮抬起等待机械臂Z轴 |  |\n| 底部工作区机械臂原点X轴 |  |\n| 底部工作区机械臂原点Y轴 |  |\n| 底部工作区机械臂原点Z轴 |  |\n| 机械臂Home点X轴 |  |\n| 机械臂Home点Y轴 |  |\n| 机械臂Home点Z轴 |  |\n| 升降平台底部工作区默认 |  |\n| 升降平台顶部工作区默认 |  |\n| 升降平台归中工作区默认 |  |\n| 升降平台收桨工作区默认 |  |\n| 归中杆原点X轴 |  |\n| 归中杆原点Y轴 |  |\n| 归中第一中间点X轴 | |\n| 归中第一中间点Y轴 |  |\n| 归中第二中间点X轴 |  |\n| 归中第二中间点Y轴 |  |\n| 归中终点X轴 |  |\n| 归中终点Y轴 |  |\n| 收桨原点X轴 |  | \n| 收桨原点Y轴 |  |\n| 仓门完全打开 |  |\n| 仓门完全关闭 |  |",
+      "operationId": "",
+      "tags": [],
+      "parameters": {},
+      "commonParameters": {
+        "query": [],
+        "body": [],
+        "cookie": [],
+        "header": []
+      },
+      "auth": {},
+      "requestBody": {
+        "type": "none",
+        "parameters": [],
+        "required": true,
+        "mediaType": "",
+        "examples": [],
+        "oasExtensions": ""
+      },
+      "responses": [
+        {
+          "id": "168422000",
+          "name": "成功",
+          "code": 200,
+          "contentType": "json",
+          "jsonSchema": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "integer",
+                "description": "1-成功  0-失败"
+              },
+              "msg": {
+                "type": "string"
+              },
+              "data": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "description": "名称"
+                    },
+                    "realPosition": {
+                      "type": "string",
+                      "description": "实时坐标"
+                    },
+                    "defaultPosition": {
+                      "type": "string",
+                      "description": "默认坐标"
+                    },
+                    "id": {
+                      "type": "string",
+                      "description": "坐标id"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "realPosition",
+                    "defaultPosition",
+                    "id"
+                  ],
+                  "x-apifox-orders": [
+                    "name",
+                    "realPosition",
+                    "defaultPosition",
+                    "id"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "code",
+              "msg",
+              "data"
+            ],
+            "x-apifox-orders": [
+              "code",
+              "msg",
+              "data"
+            ]
+          },
+          "itemSchema": {},
+          "description": "",
+          "mediaType": "",
+          "headers": []
+        }
+      ],
+      "responseExamples": [
+        {
+          "name": "成功示例",
+          "responseId": "168422000",
+          "data": "{\r\n    \"code\":1,\r\n    \"msg\":\"success !\",\r\n    \"data\":[\r\n        {\r\n            \"name\": \"电池仓1号位机械臂X轴\",\r\n            \"realPosition\":\"-478\",\r\n            \"defaultPosition\":\"-478\",\r\n            \"id\":\"400\"\r\n        },\r\n        {\r\n            \"name\": \"电池仓2号位机械臂X轴\",\r\n            \"realPosition\":\"-353\",\r\n            \"defaultPosition\":\"-353\",\r\n            \"id\":\"402\"\r\n        }\r\n    ]\r\n}",
+          "id": "01a22129-d2c8-7278-9a03-2382a26a6070"
+        }
+      ],
+      "codeSamples": []
+    },
+    {
+      "id": 541901417,
+      "name": "写入初始坐标",
+      "method": "post",
+      "path": "/api/setInitialPosition",
+      "status": "developing",
+      "folderId": 91758701,
+      "moduleId": 8255496,
+      "updatedAt": "2026-11-28T08:01:46.000Z",
+      "description": "",
+      "operationId": "",
+      "tags": [],
+      "parameters": {},
+      "commonParameters": {
+        "query": [],
+        "body": [],
+        "cookie": [],
+        "header": []
+      },
+      "auth": {},
+      "requestBody": {
+        "type": "application/json",
+        "parameters": [],
+        "jsonSchema": {
+          "type": "object",
+          "properties": {
+            "realPosition": {
+              "type": "string",
+              "description": "实时坐标"
+            },
+            "id": {
+              "type": "string",
+              "description": "坐标id"
+            }
+          },
+          "required": [
+            "realPosition",
+            "id"
+          ],
+          "x-apifox-orders": [
+            "realPosition",
+            "id"
+          ]
+        },
+        "required": true,
+        "mediaType": "",
+        "examples": [
+          {
+            "mediaType": "application/json",
+            "value": "{\r\n    \"realPosition\": \"-478\",\r\n    \"id\": \"400\"\r\n}",
+            "name": "示例 1"
+          }
+        ],
+        "oasExtensions": ""
+      },
+      "responses": [
+        {
+          "id": "150214148",
+          "name": "成功",
+          "code": 200,
+          "contentType": "json",
+          "jsonSchema": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "integer"
+              },
+              "msg": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "msg"
+            ],
+            "x-apifox-orders": [
+              "code",
+              "msg"
+            ]
+          },
+          "itemSchema": {},
+          "description": "",
+          "mediaType": "",
+          "headers": []
+        }
+      ],
+      "responseExamples": [
+        {
+          "name": "成功示例",
+          "responseId": "150214148",
+          "data": "{\r\n    \"code\":1,\r\n    \"msg\":\"success !\"\r\n}",
+          "id": "01a2212c-2dea-7287-8065-e626178748e3"
+        }
+      ],
+      "codeSamples": []
+    }
+  ]
+}

@@ -67,7 +67,7 @@ onBeforeUnmount(() => {
 .admin__main {
   margin-left: 240px;
   /* 左侧与侧栏保持间距，避免内容顶到菜单边缘 */
-  padding: 8px 28px 48px 24px;
+  padding: 0 28px 48px 24px;
   min-height: 100vh;
   transition: margin-left 0.2s ease;
 }

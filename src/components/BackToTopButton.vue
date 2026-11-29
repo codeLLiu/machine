@@ -6,31 +6,49 @@ interface Props {
   threshold?: number
   bottom?: number
   right?: number
+  scrollTarget?: string
 }
 
 const props = withDefaults(defineProps<Props>(), {
   threshold: 260,
   bottom: 24,
   right: 28,
+  scrollTarget: '',
 })
 
 const visible = ref(false)
 
+function scrollContainer(): HTMLElement | Window {
+  if (!props.scrollTarget) return window
+  return document.querySelector<HTMLElement>(props.scrollTarget) ?? window
+}
+
+function scrollTop(): number {
+  const target = scrollContainer()
+  return target instanceof Window ? target.scrollY : target.scrollTop
+}
+
 function updateVisibility(): void {
-  visible.value = window.scrollY > props.threshold
+  visible.value = scrollTop() > props.threshold
 }
 
 function scrollToTop(): void {
-  window.scrollTo({ top: 0, behavior: 'smooth' })
+  const target = scrollContainer()
+  if (target instanceof Window) {
+    target.scrollTo({ top: 0, behavior: 'smooth' })
+    return
+  }
+  target.scrollTo({ top: 0, behavior: 'smooth' })
 }
 
 onMounted(() => {
   updateVisibility()
-  window.addEventListener('scroll', updateVisibility, { passive: true })
+  const target = scrollContainer()
+  target.addEventListener('scroll', updateVisibility, { passive: true })
 })
 
 onBeforeUnmount(() => {
-  window.removeEventListener('scroll', updateVisibility)
+  scrollContainer().removeEventListener('scroll', updateVisibility)
 })
 </script>
 

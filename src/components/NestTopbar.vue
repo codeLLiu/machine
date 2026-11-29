@@ -1,22 +1,34 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import AppIcon from '@/components/AppIcon.vue'
 import { useToast } from '@/composables/toast'
 import { useAppStore } from '@/stores/app'
 import { useNestStore } from '@/stores/nest'
+import { useUserStore } from '@/stores/user'
 
-const toast = useToast()
 const appStore = useAppStore()
 const nestStore = useNestStore()
+const userStore = useUserStore()
+const router = useRouter()
+const toast = useToast()
+const menuOpen = ref(false)
+const menuRef = ref<HTMLElement | null>(null)
+
+// 设备服务地址：取自 vite.config.ts 的 target，去掉协议头，仅保留 ip:port
+const deviceAddress = __API_TARGET__.replace(/^https?:\/\//i, '').replace(/\/+$/, '')
+
 const device = computed(() => ({
   onlineText: nestStore.mode === 'live' ? '设备在线' : '设备离线',
-  address: '117.140.203.9:8970',
+  address: deviceAddress,
   channel: '设备 API',
-    notifications: (Array.isArray(nestStore.plcErrors) ? nestStore.plcErrors : []).filter((axis) =>
+  notifications: (Array.isArray(nestStore.plcErrors) ? nestStore.plcErrors : []).filter((axis) =>
     [axis.axisPowerErr, axis.axisStatusErr, axis.servoErrorErr, axis.servoAxisErr].some((code) => code && code !== '0'),
   ).length,
   avatar: '机',
 }))
+
+const avatarText = computed(() => userStore.displayName.slice(0, 1))
 
 function toggleFullscreen(): void {
   if (document.fullscreenElement) {
@@ -30,9 +42,33 @@ function showNotifications(): void {
   toast.info('设备告警', device.value.notifications ? `当前有 ${device.value.notifications} 个轴存在错误码` : '暂无轴错误告警')
 }
 
-function showAccountNotice(): void {
-  toast.info('账号管理功能待开发')
+function handleLogout(): void {
+  menuOpen.value = false
+  nestStore.stopPolling()
+  userStore.logout()
+  void router.push({ name: 'login' })
 }
+
+function onDocumentClick(event: MouseEvent): void {
+  if (menuOpen.value && menuRef.value && !menuRef.value.contains(event.target as Node)) {
+    menuOpen.value = false
+  }
+}
+
+function onGlobalKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Escape') menuOpen.value = false
+}
+
+onMounted(() => {
+  document.addEventListener('click', onDocumentClick)
+  document.addEventListener('keydown', onGlobalKeydown)
+})
+
+onBeforeUnmount(() => {
+  document.removeEventListener('click', onDocumentClick)
+  document.removeEventListener('keydown', onGlobalKeydown)
+})
+
 </script>
 
 <template>
@@ -55,10 +91,25 @@ function showAccountNotice(): void {
       <button class="icon-btn" type="button" aria-label="全屏" @click="toggleFullscreen">
         <AppIcon name="expand" :size="17" />
       </button>
-      <button class="user" type="button" aria-label="用户菜单" @click="showAccountNotice">
-        <span class="user__avatar">{{ device.avatar }}</span>
-        <AppIcon name="chevronDown" :size="13" />
-      </button>
+      <div ref="menuRef" class="user">
+        <button class="user__trigger" type="button" aria-label="用户菜单" @click.stop="menuOpen = !menuOpen">
+          <span class="user__avatar">{{ avatarText }}</span>
+          <AppIcon name="chevronDown" :size="13" />
+        </button>
+
+        <Transition name="fade">
+          <div v-if="menuOpen" class="user__menu">
+            <div class="user__menu-head">
+              <strong>{{ userStore.displayName }}</strong>
+              <small class="mono">{{ userStore.profile?.account }}</small>
+            </div>
+            <button class="user__menu-item user__menu-item--danger" type="button" @click="handleLogout">
+              <AppIcon name="logout" :size="15" />
+              退出登录
+            </button>
+          </div>
+        </Transition>
+      </div>
     </div>
   </header>
 </template>
@@ -69,7 +120,7 @@ function showAccountNotice(): void {
   align-items: center;
   justify-content: space-between;
   gap: calc(var(--s, 1px) * 16);
-  height: calc(var(--s, 1px) * 76);
+  height: 64px;
   padding: 0 calc(var(--s, 1px) * 10);
 }
 
@@ -88,31 +139,31 @@ function showAccountNotice(): void {
   width: calc(var(--s, 1px) * 8);
   height: calc(var(--s, 1px) * 8);
   border-radius: 50%;
-  background: #2fd39a;
-  box-shadow: 0 0 0 calc(var(--s, 1px) * 4) rgba(47, 211, 154, 0.14);
+  background: var(--success);
+  box-shadow: 0 0 0 calc(var(--s, 1px) * 4) color-mix(in srgb, var(--success) 22%, transparent);
 }
 
 .online-dot--offline {
-  background: #e49b38;
-  box-shadow: 0 0 0 calc(var(--s, 1px) * 4) rgba(228, 155, 56, 0.14);
+  background: var(--warning);
+  box-shadow: 0 0 0 calc(var(--s, 1px) * 4) color-mix(in srgb, var(--warning) 22%, transparent);
 }
 
 .online-text {
-  color: #23b183;
+  color: var(--success);
   font-weight: 700;
 }
 
 .online-dot--offline + .online-text {
-  color: #b47b26;
+  color: var(--warning);
 }
 
 .addr {
-  color: #5f77a0;
+  color: var(--text-2);
   font-weight: 600;
 }
 
 .channel {
-  color: #9db1cd;
+  color: var(--text-3);
 }
 
 .topbar__right {
@@ -128,7 +179,7 @@ function showAccountNotice(): void {
   padding: 0;
   border: 0;
   background: none;
-  color: #3f5f9e;
+  color: var(--text-2);
   cursor: pointer;
 }
 
@@ -145,9 +196,9 @@ function showAccountNotice(): void {
   place-items: center;
   width: calc(var(--s, 1px) * 15);
   height: calc(var(--s, 1px) * 15);
-  border: 2px solid #e3eefd;
+  border: 2px solid var(--bg);
   border-radius: 50%;
-  background: #ff5c6c;
+  background: var(--danger);
   color: #fff;
   font-size: calc(var(--fs, 1px) * 9);
   line-height: 1;
@@ -156,11 +207,17 @@ function showAccountNotice(): void {
 .user {
   display: flex;
   align-items: center;
+  position: relative;
+}
+
+.user__trigger {
+  display: flex;
+  align-items: center;
   gap: calc(var(--s, 1px) * 8);
   padding: 0;
   border: 0;
   background: none;
-  color: #7f93b4;
+  color: var(--text-2);
   cursor: pointer;
 }
 
@@ -175,6 +232,63 @@ function showAccountNotice(): void {
   font-size: calc(var(--fs, 1px) * 14);
   font-weight: 700;
   box-shadow: 0 4px 10px rgba(63, 111, 216, 0.28);
+}
+
+.user__menu {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  z-index: 30;
+  min-width: 180px;
+  overflow: hidden;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 12px 32px var(--shadow);
+}
+
+.user__menu-head {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--edge);
+}
+
+.user__menu-head strong,
+.user__menu-head small {
+  display: block;
+}
+
+.user__menu-head strong {
+  color: var(--text);
+  font-size: calc(var(--fs, 1px) * 13);
+}
+
+.user__menu-head small {
+  margin-top: 2px;
+  color: var(--text-3);
+  font-size: calc(var(--fs, 1px) * 11);
+}
+
+.user__menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 14px;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font-size: calc(var(--fs, 1px) * 12.5);
+  text-align: left;
+  cursor: pointer;
+}
+
+.user__menu-item:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.user__menu-item--danger:hover {
+  color: var(--danger);
 }
 
 .mobile-menu {
@@ -196,7 +310,7 @@ function showAccountNotice(): void {
     padding: 0;
     border: 0;
     background: none;
-    color: #3f5f9e;
+    color: var(--text-2);
     cursor: pointer;
   }
 
