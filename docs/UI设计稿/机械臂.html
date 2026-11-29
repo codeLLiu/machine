@@ -1,0 +1,1371 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>机巢三轴夹爪机械臂 · Three.js 调试数字孪生台</title>
+  <style>
+    :root {
+      --bg-dark: #0f172a;
+      --panel-bg: rgba(15, 23, 42, 0.88);
+      --border: rgba(148, 163, 184, 0.2);
+      --primary: #38bdf8;
+      --primary-hover: #0284c7;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg-dark);
+      color: var(--text-main);
+      overflow: hidden;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    #canvas-container {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+    }
+
+    /* 顶部状态栏 */
+    .topbar {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      height: 52px;
+      background: var(--panel-bg);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 16px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 600;
+      font-size: 15px;
+    }
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--success);
+      box-shadow: 0 0 8px var(--success);
+    }
+    .coords-pill {
+      display: flex;
+      gap: 14px;
+      background: rgba(30, 41, 59, 0.9);
+      padding: 6px 14px;
+      border-radius: 20px;
+      border: 1px solid var(--border);
+      font-family: "JetBrains Mono", Consolas, monospace;
+      font-size: 13px;
+    }
+    .coords-pill span b { color: var(--primary); }
+
+    .api-mode {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+    }
+    .api-mode input[type="text"] {
+      background: rgba(30, 41, 59, 0.9);
+      border: 1px solid var(--border);
+      color: var(--text-main);
+      padding: 4px 8px;
+      border-radius: 6px;
+      width: 185px;
+      font-size: 12px;
+    }
+    .switch-btn {
+      padding: 4px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--primary);
+      background: rgba(56, 189, 248, 0.15);
+      color: var(--primary);
+      cursor: pointer;
+      font-size: 12px;
+    }
+    .switch-btn.live {
+      background: var(--warning);
+      border-color: var(--warning);
+      color: #000;
+      font-weight: 600;
+    }
+
+    /* 左右侧边栏 */
+    .sidebar {
+      position: absolute;
+      top: 76px;
+      bottom: 12px;
+      width: 340px;
+      background: var(--panel-bg);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .sidebar.left { left: 12px; }
+    .sidebar.right { right: 12px; width: 350px; }
+
+    .panel-header {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+      font-size: 13px;
+      font-weight: 600;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: rgba(30, 41, 59, 0.45);
+    }
+    .panel-tag {
+      font-size: 11px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: rgba(56, 189, 248, 0.15);
+      color: var(--primary);
+      font-family: monospace;
+    }
+
+    .panel-body {
+      padding: 12px;
+      overflow-y: auto;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .panel-body::-webkit-scrollbar { width: 5px; }
+    .panel-body::-webkit-scrollbar-thumb { background: rgba(148,163,184,0.3); border-radius: 4px; }
+
+    /* 分组标题 */
+    .group-title {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    /* 单步调试按钮网格 */
+    .btn-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    .step-btn {
+      background: rgba(30, 41, 59, 0.85);
+      border: 1px solid var(--border);
+      color: var(--text-main);
+      padding: 8px 8px;
+      border-radius: 6px;
+      font-size: 12px;
+      text-align: left;
+      cursor: pointer;
+      transition: all 0.15s;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .step-btn:hover {
+      border-color: var(--primary);
+      background: rgba(56, 189, 248, 0.12);
+    }
+    .step-btn:active { transform: scale(0.98); }
+    .step-btn .cmd-code {
+      font-family: monospace;
+      font-size: 10px;
+      color: var(--primary);
+    }
+    .step-btn.warn-hint { border-left: 3px solid var(--warning); }
+
+    /* 点动控制行 */
+    .jog-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(30, 41, 59, 0.65);
+      padding: 7px 10px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      margin-bottom: 6px;
+    }
+    .jog-info {
+      display: flex;
+      flex-direction: column;
+    }
+    .jog-name { font-size: 12px; font-weight: 500; }
+    .jog-sub { font-size: 11px; color: var(--text-muted); font-family: monospace; }
+    .jog-actions { display: flex; gap: 6px; }
+    .jog-btn {
+      padding: 6px 11px;
+      border-radius: 5px;
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      background: rgba(56, 189, 248, 0.12);
+      color: var(--text-main);
+      font-size: 12px;
+      cursor: pointer;
+      transition: 0.1s;
+    }
+    .jog-btn:hover { background: rgba(56, 189, 248, 0.25); }
+    .jog-btn.active, .jog-btn:active {
+      background: var(--primary);
+      color: #0f172a;
+      font-weight: 700;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.6);
+    }
+
+    /* 坐标表格 */
+    .coord-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 11px;
+      font-family: monospace;
+    }
+    .coord-table th, .coord-table td {
+      padding: 5px 6px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+    }
+    .coord-table th { color: var(--text-muted); font-weight: 500; }
+    .coord-input {
+      width: 62px;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid var(--border);
+      color: var(--primary);
+      padding: 2px 4px;
+      border-radius: 4px;
+      font-family: monospace;
+      font-size: 11px;
+    }
+    .mini-btn {
+      padding: 3px 7px;
+      font-size: 11px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      background: rgba(56, 189, 248, 0.15);
+      color: var(--primary);
+      cursor: pointer;
+    }
+    .mini-btn:hover { background: var(--primary); color: #000; }
+
+    /* 终端日志 */
+    .log-box {
+      background: #090d16;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px;
+      height: 150px;
+      overflow-y: auto;
+      font-family: "JetBrains Mono", Consolas, monospace;
+      font-size: 11px;
+      line-height: 1.45;
+      user-select: text;
+    }
+    .log-item { margin-bottom: 5px; border-bottom: 1px dashed rgba(148,163,184,0.12); padding-bottom: 4px; }
+    .log-req { color: #38bdf8; }
+    .log-res { color: #10b981; }
+    .log-warn { color: #f59e0b; }
+
+    /* 底部提示条 */
+    .bottom-hud {
+      position: absolute;
+      bottom: 14px;
+      left: 364px;
+      right: 374px;
+      background: var(--panel-bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 14px;
+      z-index: 10;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+    .state-badges { display: flex; gap: 8px; }
+    .badge {
+      padding: 2px 8px;
+      border-radius: 4px;
+      background: rgba(30, 41, 59, 0.9);
+      border: 1px solid var(--border);
+      color: var(--text-main);
+    }
+    .badge.ok { border-color: var(--success); color: var(--success); }
+  </style>
+</head>
+<body>
+
+  <div id="canvas-container"></div>
+
+  <!-- 顶部栏 -->
+  <div class="topbar">
+    <div class="brand">
+      <div class="brand-dot" id="conn-dot"></div>
+      <span>机巢三轴夹爪数字孪生调试台</span>
+    </div>
+
+    <div class="coords-pill">
+      <span>X轴(0): <b id="hud-x">0.0</b> mm</span>
+      <span>Y轴(1): <b id="hud-y">0.0</b> mm</span>
+      <span>Z轴(2): <b id="hud-z">180.0</b> mm</span>
+      <span>夹爪: <b id="hud-jaw">张开</b></span>
+    </div>
+
+    <div class="api-mode">
+      <span>后端:</span>
+      <input type="text" id="api-base" value="http://117.140.203.9:8970" />
+      <button class="switch-btn" id="toggle-mode-btn" onclick="toggleApiMode()">当前: 本地3D仿真</button>
+    </div>
+  </div>
+
+  <!-- 左侧：单步调试 (语义化有意义移动) -->
+  <div class="sidebar left">
+    <div class="panel-header">
+      <span>单步调试 (语义化动作)</span>
+      <span class="panel-tag">POST /api/stepDebug</span>
+    </div>
+    <div class="panel-body">
+      <div>
+        <div class="group-title"><span>1. 机械臂空间定位</span><span>宏观路径规划</span></div>
+        <div class="btn-grid">
+          <button class="step-btn" onclick="execStep('armToHome', '机械臂移动至 Home 点')">
+            <span>移动至 Home 点</span><span class="cmd-code">armToHome</span>
+          </button>
+          <button class="step-btn" onclick="execStep('armHomeToZero', '从 Home 点推出至工作区原点')">
+            <span>Home → 工作原点</span><span class="cmd-code">armHomeToZero</span>
+          </button>
+          <button class="step-btn" onclick="execStep('armWorkToZero', '从工作区回到工作区原点')">
+            <span>工作区 → 工作原点</span><span class="cmd-code">armWorkToZero</span>
+          </button>
+          <button class="step-btn" onclick="execStep('armToUav', '机械臂移动至 M400 上方')">
+            <span>移动至 M400 上方</span><span class="cmd-code">armToUav</span>
+          </button>
+          <button class="step-btn" onclick="execStep('armToBattery1', '机械臂移动至电池仓 1 号位')">
+            <span>移动至电池仓 1#</span><span class="cmd-code">armToBattery1</span>
+          </button>
+          <button class="step-btn" onclick="execStep('armToBattery2', '机械臂移动至电池仓 2 号位')">
+            <span>移动至电池仓 2#</span><span class="cmd-code">armToBattery2</span>
+          </button>
+          <button class="step-btn" onclick="execStep('armToBattery3', '机械臂移动至电池仓 3 号位')">
+            <span>移动至电池仓 3#</span><span class="cmd-code">armToBattery3</span>
+          </button>
+        </div>
+      </div>
+
+      <div>
+        <div class="group-title"><span>2. 夹爪作业与交互</span><span>Z轴下探 + 夹爪开合</span></div>
+        <div class="btn-grid">
+          <button class="step-btn" onclick="execStep('jawRelease', '释放夹爪')">
+            <span>释放夹爪 (张开)</span><span class="cmd-code">jawRelease</span>
+          </button>
+          <button class="step-btn" onclick="execStep('jawFixed', '紧闭夹爪')">
+            <span>紧闭夹爪 (闭合)</span><span class="cmd-code">jawFixed</span>
+          </button>
+          <button class="step-btn warn-hint" onclick="execStep('jawGrabFromBattSlot', '夹爪下探抓起电池仓电池')">
+            <span>电池仓抓起电池</span><span class="cmd-code">jawGrabFromBattSlot</span>
+          </button>
+          <button class="step-btn warn-hint" onclick="execStep('jawReleaseToBattSlot', '夹爪下探放下电池到电池仓')">
+            <span>电池仓放下电池</span><span class="cmd-code">jawReleaseToBattSlot</span>
+          </button>
+          <button class="step-btn warn-hint" onclick="execStep('jawGrabFromUav', '夹爪下探抓起 M400 电池')">
+            <span>M400 抓起电池</span><span class="cmd-code">jawGrabFromUav</span>
+          </button>
+          <button class="step-btn warn-hint" onclick="execStep('jawReleaseToUav', '夹爪下探放下电池到 M400')">
+            <span>M400 放下电池</span><span class="cmd-code">jawReleaseToUav</span>
+          </button>
+          <button class="step-btn warn-hint" onclick="execStep('jawUavPower', '短按接长按3秒开关机')">
+            <span>按压 M400 开关机</span><span class="cmd-code">jawUavPower</span>
+          </button>
+          <button class="step-btn" onclick="execStep('jawUavMatch', '长按5秒对频')">
+            <span>按压 M400 对频</span><span class="cmd-code">jawUavMatch</span>
+          </button>
+        </div>
+      </div>
+
+      <div>
+        <div class="group-title"><span>3. 机巢台面联动机构</span><span>前置状态流</span></div>
+        <div class="btn-grid">
+          <button class="step-btn" onclick="execStep('liftUp', '停机坪升起状态')">
+            <span>停机坪升起</span><span class="cmd-code">liftUp</span>
+          </button>
+          <button class="step-btn warn-hint" onclick="execStep('center', '进行一次归中')">
+            <span>执行一次归中</span><span class="cmd-code">center</span>
+          </button>
+          <button class="step-btn warn-hint" onclick="execStep('Propeller', 'M400 进行一次收桨')">
+            <span>执行一次收桨</span><span class="cmd-code">Propeller</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 右侧：点动微分调试 & 坐标管理 -->
+  <div class="sidebar right">
+    <div class="panel-header">
+      <span>点动调试 (微分人工微调)</span>
+      <span class="panel-tag">POST /api/jobDebug</span>
+    </div>
+    <div class="panel-body">
+      <div>
+        <div class="group-title">
+          <span>按住连续微调 · 松开立即发送 enable:false</span>
+          <select id="jog-speed" style="background:#1e293b;color:#38bdf8;border:1px solid #334155;border-radius:4px;font-size:11px;">
+            <option value="0.6">微调档 (低速)</option>
+            <option value="1.8" selected>标准档 (中速)</option>
+            <option value="4.0">快速档 (高速)</option>
+          </select>
+        </div>
+
+        <!-- 轴 0: X -->
+        <div class="jog-row">
+          <div class="jog-info">
+            <span class="jog-name">轴 0 · 机械臂 X 轴</span>
+            <span class="jog-sub">-1 左移 / +1 右移</span>
+          </div>
+          <div class="jog-actions">
+            <button class="jog-btn" onpointerdown="startJog(0, -1, this)" onpointerup="stopJog(0, -1, this)" onpointerleave="stopJog(0, -1, this)">◀ 左 (-1)</button>
+            <button class="jog-btn" onpointerdown="startJog(0, 1, this)" onpointerup="stopJog(0, 1, this)" onpointerleave="stopJog(0, 1, this)">右 (+1) ▶</button>
+          </div>
+        </div>
+
+        <!-- 轴 1: Y -->
+        <div class="jog-row">
+          <div class="jog-info">
+            <span class="jog-name">轴 1 · 机械臂 Y 轴</span>
+            <span class="jog-sub">-1 后移 / +1 前移</span>
+          </div>
+          <div class="jog-actions">
+            <button class="jog-btn" onpointerdown="startJog(1, -1, this)" onpointerup="stopJog(1, -1, this)" onpointerleave="stopJog(1, -1, this)">▲ 后 (-1)</button>
+            <button class="jog-btn" onpointerdown="startJog(1, 1, this)" onpointerup="stopJog(1, 1, this)" onpointerleave="stopJog(1, 1, this)">前 (+1) ▼</button>
+          </div>
+        </div>
+
+        <!-- 轴 2: Z -->
+        <div class="jog-row">
+          <div class="jog-info">
+            <span class="jog-name">轴 2 · 机械臂 Z 轴 (夹爪升降)</span>
+            <span class="jog-sub">-1 下移 / +1 上移</span>
+          </div>
+          <div class="jog-actions">
+            <button class="jog-btn" onpointerdown="startJog(2, -1, this)" onpointerup="stopJog(2, -1, this)" onpointerleave="stopJog(2, -1, this)">⬇ 下 (-1)</button>
+            <button class="jog-btn" onpointerdown="startJog(2, 1, this)" onpointerup="stopJog(2, 1, this)" onpointerleave="stopJog(2, 1, this)">⬆ 上 (+1)</button>
+          </div>
+        </div>
+
+        <!-- 轴 3~7 折叠/精简点动 -->
+        <div class="jog-row">
+          <div class="jog-info">
+            <span class="jog-name">轴 3 · 升降平台</span>
+            <span class="jog-sub">-1 下降 / +1 升起</span>
+          </div>
+          <div class="jog-actions">
+            <button class="jog-btn" onpointerdown="startJog(3, -1, this)" onpointerup="stopJog(3, -1, this)" onpointerleave="stopJog(3, -1, this)">降 (-1)</button>
+            <button class="jog-btn" onpointerdown="startJog(3, 1, this)" onpointerup="stopJog(3, 1, this)" onpointerleave="stopJog(3, 1, this)">升 (+1)</button>
+          </div>
+        </div>
+
+        <div class="jog-row">
+          <div class="jog-info">
+            <span class="jog-name">轴 4/5 · 归中机构 X/Y</span>
+            <span class="jog-sub">-1 向外 / +1 向内</span>
+          </div>
+          <div class="jog-actions">
+            <button class="jog-btn" onpointerdown="startJog(4, -1, this)" onpointerup="stopJog(4, -1, this)" onpointerleave="stopJog(4, -1, this)">开 (-1)</button>
+            <button class="jog-btn" onpointerdown="startJog(4, 1, this)" onpointerup="stopJog(4, 1, this)" onpointerleave="stopJog(4, 1, this)">合 (+1)</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 坐标标定与批量获取 -->
+      <div>
+        <div class="group-title">
+          <span>坐标标定与读取</span>
+          <div>
+            <button class="mini-btn" onclick="fetchInitialPositions()">读取初始坐标</button>
+            <button class="mini-btn" onclick="fetchAxisPositions()">批量获取实时轴</button>
+          </div>
+        </div>
+        <table class="coord-table">
+          <thead>
+            <tr>
+              <th>标定点 (ID)</th>
+              <th>默认</th>
+              <th>实时值</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody id="init-pos-tbody"></tbody>
+        </table>
+      </div>
+
+      <!-- 实时轴坐标快照 -->
+      <div>
+        <div class="group-title"><span>作业后 0~7 轴实时坐标 (/api/getAxisPosition)</span></div>
+        <div id="axis-snapshot" style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px;font-family:monospace;font-size:11px;"></div>
+      </div>
+
+      <!-- 通信报文日志 -->
+      <div>
+        <div class="group-title">
+          <span>接口交互报文日志</span>
+          <span style="cursor:pointer;color:var(--primary);" onclick="document.getElementById('log-box').innerHTML=''">清空</span>
+        </div>
+        <div class="log-box" id="log-box"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 底部状态提示 -->
+  <div class="bottom-hud">
+    <div>鼠标左键旋转视角 · 右键平移 · 滚轮缩放 · 键盘方向键/PgUp/PgDn 可点动微调</div>
+    <div class="state-badges">
+      <span class="badge" id="st-zone">位置: 工作原点</span>
+      <span class="badge" id="st-lift">停机坪: 降落</span>
+      <span class="badge" id="st-center">归中: 未归中</span>
+      <span class="badge" id="st-batt">夹爪负载: 空</span>
+    </div>
+  </div>
+
+  <!-- Three.js & OrbitControls CDN -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // ==========================================
+    // 1. 状态与接口配置管理
+    // ==========================================
+    let useLiveApi = false;
+    const state = {
+      // 机械臂当前逻辑坐标 (mm)
+      x: 0,
+      y: 0,
+      z: 180,
+      targetX: 0,
+      targetY: 0,
+      targetZ: 180,
+      jawOpen: true,        // true=张开, false=紧闭
+      holdingBattery: null, // 持有电池对象
+      zone: '工作区原点',
+      liftUp: false,
+      centered: false,
+      propellerFolded: false,
+      // 点动状态
+      jogging: { active: false, num: 0, direction: 1 },
+      // 其他轴坐标 (3:升降, 4:归中X, 5:归中Y, 6:收桨X, 7:收桨Y)
+      extraAxes: [0, 0, 0, 0, 0]
+    };
+
+    // 预设初始标定坐标 (对应 /api/getInitialPosition)
+    let initialPositions = [
+      { id: "400", name: "电池仓1号位 X轴", defaultPosition: "-140", realPosition: "-140", axis: 0, refPos: { x: -140, y: -110, z: 65 } },
+      { id: "402", name: "电池仓2号位 X轴", defaultPosition: "-60",  realPosition: "-60",  axis: 0, refPos: { x: -60,  y: -110, z: 65 } },
+      { id: "404", name: "电池仓3号位 X轴", defaultPosition: "20",   realPosition: "20",   axis: 0, refPos: { x: 20,   y: -110, z: 65 } },
+      { id: "410", name: "M400停机坪 X轴",  defaultPosition: "110",  realPosition: "110",  axis: 0, refPos: { x: 110,  y: 45,   z: 95 } },
+      { id: "420", name: "Home点 X轴",      defaultPosition: "-185", realPosition: "-185", axis: 0, refPos: { x: -185, y: -165, z: 190 } }
+    ];
+
+    window.toggleApiMode = () => {
+      useLiveApi = !useLiveApi;
+      const btn = document.getElementById('toggle-mode-btn');
+      const dot = document.getElementById('conn-dot');
+      if (useLiveApi) {
+        btn.textContent = '当前: 真实接口联调';
+        btn.classList.add('live');
+        dot.style.background = '#f59e0b';
+        logMsg('INFO', '已切换至真实后端接口模式，请求将发往 ' + document.getElementById('api-base').value);
+      } else {
+        btn.textContent = '当前: 本地3D仿真';
+        btn.classList.remove('live');
+        dot.style.background = '#10b981';
+        logMsg('INFO', '已切换至本地 3D 仿真模式');
+      }
+    };
+
+    function logMsg(type, text) {
+      const box = document.getElementById('log-box');
+      const div = document.createElement('div');
+      div.className = 'log-item';
+      const cls = type === 'REQ' ? 'log-req' : type === 'RES' ? 'log-res' : 'log-warn';
+      const time = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+      div.innerHTML = `<span style="color:#64748b">[${time}]</span> <span class="${cls}">[${type}]</span> ${text}`;
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    async function callApi(method, path, body = null) {
+      const base = document.getElementById('api-base').value.replace(/\/$/, '');
+      logMsg('REQ', `${method} ${path} ${body ? JSON.stringify(body) : ''}`);
+
+      if (useLiveApi) {
+        try {
+          const opts = { method, headers: {} };
+          if (body !== null) {
+            opts.headers['Content-Type'] = 'application/json';
+            opts.body = JSON.stringify(body);
+          }
+          const res = await fetch(base + path, opts);
+          const text = await res.text();
+          const data = text ? JSON.parse(text) : { code: 1, msg: 'empty ok' };
+          logMsg('RES', JSON.stringify(data));
+          return data;
+        } catch (err) {
+          logMsg('WARN', `请求失败(${err.message})，已由本地3D引擎继续演示`);
+        }
+      }
+      // 本地仿真响应
+      await new Promise(r => setTimeout(r, 80));
+      return null;
+    }
+
+    // ==========================================
+    // 2. Three.js 场景与龙门夹爪模型构建
+    // ==========================================
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0b1120);
+    scene.fog = new THREE.FogExp2(0x0b1120, 0.0009);
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 1, 3000);
+    camera.position.set(320, 340, 420);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.target.set(0, 80, 0);
+
+    // 灯光系统
+    scene.add(new THREE.AmbientLight(0xffffff, 0.65));
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1.1);
+    dirLight.position.set(220, 420, 260);
+    dirLight.castShadow = true;
+    scene.add(dirLight);
+
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.45);
+    rimLight.position.set(-250, 200, -200);
+    scene.add(rimLight);
+
+    // 材质库 (还原实物图中绿垫板、银色铝型材、黑色端板、黄标尺、步进电机)
+    const matDesk = new THREE.MeshStandardMaterial({ color: 0x0f5132, roughness: 0.75 });
+    const matAlum = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.75, roughness: 0.28 });
+    const matBlack = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.3, roughness: 0.6 });
+    const matSteel = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.9, roughness: 0.15 });
+    const matRuler = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.4 });
+    const matMotorBody = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.5, roughness: 0.5 });
+    const matJawMetal = new THREE.MeshStandardMaterial({ color: 0x38bdf8, metalness: 0.6, roughness: 0.25 });
+    const matBattery = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.4, roughness: 0.4 });
+
+    // 工作台面 (绿色防静电垫)
+    const tableMesh = new THREE.Mesh(new THREE.BoxGeometry(620, 14, 520), matDesk);
+    tableMesh.position.y = -7;
+    tableMesh.receiveShadow = true;
+    scene.add(tableMesh);
+
+    const gridHelper = new THREE.GridHelper(500, 25, 0x38bdf8, 0x1e293b);
+    gridHelper.position.y = 0.5;
+    scene.add(gridHelper);
+
+    // 辅助函数：创建步进电机模型 (NEMA17 特征：黑-银-黑三明治结构)
+    function createStepperMotor() {
+      const g = new THREE.Group();
+      const cap1 = new THREE.Mesh(new THREE.BoxGeometry(42, 10, 42), matBlack);
+      const mid = new THREE.Mesh(new THREE.BoxGeometry(40, 22, 40), matAlum);
+      mid.position.y = 16;
+      const cap2 = new THREE.Mesh(new THREE.BoxGeometry(42, 10, 42), matBlack);
+      cap2.position.y = 32;
+      g.add(cap1, mid, cap2);
+      return g;
+    }
+
+    // --- 构建三轴龙门框架 ---
+    const gantryRoot = new THREE.Group();
+    scene.add(gantryRoot);
+
+    // Y轴双侧导轨 (左/右各一条 2040 铝型材 + 光轴)
+    [-210, 210].forEach(xPos => {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(24, 32, 440), matAlum);
+      rail.position.set(xPos, 16, 0);
+      rail.castShadow = true;
+      gantryRoot.add(rail);
+
+      // 前后端黑挡板
+      [-224, 224].forEach(zPos => {
+        const endPlate = new THREE.Mesh(new THREE.BoxGeometry(36, 48, 8), matBlack);
+        endPlate.position.set(xPos, 24, zPos);
+        gantryRoot.add(endPlate);
+      });
+
+      // Y轴丝杆
+      const screw = new THREE.Mesh(new THREE.CylinderGeometry(3.5, 3.5, 440, 12), matSteel);
+      screw.rotation.x = Math.PI / 2;
+      screw.position.set(xPos, 36, 0);
+      gantryRoot.add(screw);
+    });
+
+    // Y轴左侧步进电机
+    const yMotor = createStepperMotor();
+    yMotor.rotation.x = Math.PI / 2;
+    yMotor.position.set(-210, 26, 228);
+    gantryRoot.add(yMotor);
+
+    // --- Y轴滑车组件 (龙门横梁，沿 Three.js Z 轴移动，对应业务 Y 轴) ---
+    const yCarriage = new THREE.Group();
+    gantryRoot.add(yCarriage);
+
+    // 两侧滑块座
+    [-210, 210].forEach(xPos => {
+      const block = new THREE.Mesh(new THREE.BoxGeometry(44, 38, 64), matBlack);
+      block.position.set(xPos, 32, 0);
+      yCarriage.add(block);
+    });
+
+    // X轴横梁铝型材 + 黄色标尺
+    const xBeam = new THREE.Mesh(new THREE.BoxGeometry(450, 36, 26), matAlum);
+    xBeam.position.set(0, 62, 0);
+    xBeam.castShadow = true;
+    yCarriage.add(xBeam);
+
+    const ruler = new THREE.Mesh(new THREE.BoxGeometry(410, 10, 2), matRuler);
+    ruler.position.set(0, 56, 14);
+    yCarriage.add(ruler);
+
+    // X轴双光轴 + 丝杆
+    [52, 86].forEach(yPos => {
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(3.5, 3.5, 440, 12), matSteel);
+      rod.rotation.z = Math.PI / 2;
+      rod.position.set(0, yPos, 16);
+      yCarriage.add(rod);
+    });
+    const xScrew = new THREE.Mesh(new THREE.CylinderGeometry(3.5, 3.5, 440, 12), matSteel);
+    xScrew.rotation.z = Math.PI / 2;
+    xScrew.position.set(0, 70, 16);
+    yCarriage.add(xScrew);
+
+    // X轴左端步进电机
+    const xMotor = createStepperMotor();
+    xMotor.rotation.z = Math.PI / 2;
+    xMotor.position.set(-228, 70, 10);
+    yCarriage.add(xMotor);
+
+    // --- X轴滑车组件 (沿 Three.js X 轴移动，对应业务 X 轴) ---
+    const xCarriage = new THREE.Group();
+    yCarriage.add(xCarriage);
+
+    const xSliderBlock = new THREE.Mesh(new THREE.BoxGeometry(58, 56, 44), matBlack);
+    xSliderBlock.position.set(0, 68, 12);
+    xCarriage.add(xSliderBlock);
+
+    // Z轴立柱导轨
+    const zColumn = new THREE.Mesh(new THREE.BoxGeometry(40, 190, 26), matAlum);
+    zColumn.position.set(0, 145, 22);
+    xCarriage.add(zColumn);
+
+    const zScrew = new THREE.Mesh(new THREE.CylinderGeometry(3.5, 3.5, 180, 12), matSteel);
+    zScrew.position.set(0, 145, 38);
+    xCarriage.add(zScrew);
+
+    // Z轴顶部步进电机
+    const zMotor = createStepperMotor();
+    zMotor.position.set(0, 240, 22);
+    xCarriage.add(zMotor);
+
+    // --- Z轴滑块 + 平行夹爪末端执行器 (笔改为夹爪！) ---
+    const zCarriage = new THREE.Group();
+    xCarriage.add(zCarriage);
+
+    // Z轴安装板
+    const zMount = new THREE.Mesh(new THREE.BoxGeometry(52, 54, 18), matBlack);
+    zMount.position.set(0, 0, 42);
+    zCarriage.add(zMount);
+
+    // 气动/电动平行夹爪本体
+    const gripperBase = new THREE.Mesh(new THREE.BoxGeometry(44, 24, 26), matMotorBody);
+    gripperBase.position.set(0, -34, 42);
+    zCarriage.add(gripperBase);
+
+    // 夹爪滑轨条
+    const gripperRail = new THREE.Mesh(new THREE.BoxGeometry(48, 6, 12), matSteel);
+    gripperRail.position.set(0, -47, 42);
+    zCarriage.add(gripperRail);
+
+    // 左右手指 (可开合动画)
+    const leftFinger = new THREE.Group();
+    const lfUpper = new THREE.Mesh(new THREE.BoxGeometry(7, 26, 14), matJawMetal);
+    lfUpper.position.set(0, -13, 0);
+    const lfTip = new THREE.Mesh(new THREE.BoxGeometry(5, 14, 16), matSteel);
+    lfTip.position.set(1.5, -28, 0);
+    leftFinger.add(lfUpper, lfTip);
+    leftFinger.position.set(-14, -48, 42);
+
+    const rightFinger = new THREE.Group();
+    const rfUpper = new THREE.Mesh(new THREE.BoxGeometry(7, 26, 14), matJawMetal);
+    rfUpper.position.set(0, -13, 0);
+    const rfTip = new THREE.Mesh(new THREE.BoxGeometry(5, 14, 16), matSteel);
+    rfTip.position.set(-1.5, -28, 0);
+    rightFinger.add(rfUpper, rfTip);
+    rightFinger.position.set(14, -48, 42);
+
+    zCarriage.add(leftFinger, rightFinger);
+
+    // ==========================================
+    // 3. 机巢工作台面实体 (电池仓 1~3、M400停机坪、Home/原点、幽灵标定框)
+    // ==========================================
+    // 坐标映射规则：
+    // 业务 X (-200 ~ +200) -> Three.js X
+    // 业务 Y (-180 ~ +180) -> Three.js Z (加偏移42使夹爪中心对齐)
+    // 业务 Z (0 ~ 200)     -> Three.js Y (夹爪指尖离台面高度)
+    function bizToWorld(bx, by, bz) {
+      return new THREE.Vector3(bx, bz + 82, by - 42);
+    }
+
+    // 辅助地标标签生成器
+    function createPadMarker(label, bx, by, w, d, colorHex) {
+      const g = new THREE.Group();
+      const geo = new THREE.PlaneGeometry(w, d);
+      const mat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.22, side: THREE.DoubleSide });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.rotation.x = -Math.PI / 2;
+      g.add(mesh);
+
+      const edges = new THREE.EdgesGeometry(new THREE.BoxGeometry(w, 2, d));
+      const line = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: colorHex }));
+      g.add(line);
+
+      // Canvas 文字贴图
+      const canvas = document.createElement('canvas');
+      canvas.width = 256; canvas.height = 64;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 26px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(label, 128, 42);
+      const tex = new THREE.CanvasTexture(canvas);
+      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex }));
+      sprite.scale.set(70, 18, 1);
+      sprite.position.set(0, 14, 0);
+      g.add(sprite);
+
+      g.position.set(bx, 1, by);
+      scene.add(g);
+      return g;
+    }
+
+    createPadMarker('Home 点', -185, -165, 46, 46, 0x94a3b8);
+    createPadMarker('工作原点', 0, 0, 44, 44, 0x38bdf8);
+
+    // 电池仓 1、2、3 号位 + 虚拟电池模型
+    const batteries = [];
+    const slotCoords = [
+      { idx: 1, x: -140, y: -110 },
+      { idx: 2, x: -60,  y: -110 },
+      { idx: 3, x: 20,   y: -110 }
+    ];
+
+    slotCoords.forEach(slot => {
+      createPadMarker(`电池仓 ${slot.idx}#`, slot.x, slot.y, 44, 58, 0xf59e0b);
+      // 电池实体 (1号、2号初始有电池，3号空槽)
+      if (slot.idx <= 2) {
+        const batt = new THREE.Mesh(new THREE.BoxGeometry(22, 18, 36), matBattery);
+        batt.position.set(slot.x, 10, slot.y);
+        batt.castShadow = true;
+        // 电池绿色电量指示灯
+        const led = new THREE.Mesh(new THREE.BoxGeometry(10, 2, 4), new THREE.MeshBasicMaterial({ color: 0x10b981 }));
+        led.position.set(0, 9.5, 10);
+        batt.add(led);
+        scene.add(batt);
+        batteries.push({ id: slot.idx, mesh: batt, slotX: slot.x, slotY: slot.y, onUav: false });
+      }
+    });
+
+    // M400 无人机停机坪 (含升降、归中推杆、机臂收桨模拟)
+    const uavPlatformGroup = new THREE.Group();
+    uavPlatformGroup.position.set(110, 2, 45);
+    scene.add(uavPlatformGroup);
+
+    const padBase = new THREE.Mesh(new THREE.BoxGeometry(130, 6, 130), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
+    uavPlatformGroup.add(padBase);
+
+    // 归中推杆 (前后左右)
+    const centerBars = [];
+    [[-56, 0, 4, 90], [56, 0, 4, 90], [0, -56, 90, 4], [0, 56, 90, 4]].forEach(cfg => {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(cfg[2], 10, cfg[3]), new THREE.MeshStandardMaterial({ color: 0xef4444 }));
+      bar.position.set(cfg[0], 8, cfg[1]);
+      bar.userData.baseX = cfg[0];
+      bar.userData.baseZ = cfg[1];
+      uavPlatformGroup.add(bar);
+      centerBars.push(bar);
+    });
+
+    // 简易 M400 无人机模型
+    const droneGroup = new THREE.Group();
+    droneGroup.position.set(0, 16, 0);
+    uavPlatformGroup.add(droneGroup);
+
+    const droneBody = new THREE.Mesh(new THREE.BoxGeometry(44, 22, 54), new THREE.MeshStandardMaterial({ color: 0x334155 }));
+    droneGroup.add(droneBody);
+
+    // 机臂与螺旋桨
+    const droneArms = [];
+    [[-34, -34], [34, -34], [-34, 34], [34, 34]].forEach(([ax, az]) => {
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(36, 5, 5), matAlum);
+      arm.position.set(ax * 0.65, 4, az * 0.65);
+      arm.rotation.y = Math.atan2(az, ax);
+      const prop = new THREE.Mesh(new THREE.BoxGeometry(34, 1.5, 4), new THREE.MeshBasicMaterial({ color: 0x94a3b8 }));
+      prop.position.set(ax * 0.3, 4, 0);
+      arm.add(prop);
+      droneGroup.add(arm);
+      droneArms.push(arm);
+    });
+
+    // 幽灵标定框组 (展示 /api/getInitialPosition 预设坐标点)
+    const ghostGroup = new THREE.Group();
+    scene.add(ghostGroup);
+
+    function renderGhostMarkers() {
+      ghostGroup.clear();
+      initialPositions.forEach(item => {
+        if (!item.refPos) return;
+        const val = parseFloat(item.realPosition);
+        const gx = item.axis === 0 ? val : item.refPos.x;
+        const gy = item.refPos.y;
+        const gz = item.refPos.z;
+        const wire = new THREE.LineSegments(
+          new THREE.EdgesGeometry(new THREE.BoxGeometry(28, 28, 28)),
+          new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.45 })
+        );
+        wire.position.set(gx, gz, gy);
+        ghostGroup.add(wire);
+      });
+    }
+    renderGhostMarkers();
+
+    // ==========================================
+    // 4. 单步调试动作执行引擎 (Step Debug)
+    // ==========================================
+    function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+    async function moveTo(bx, by, bz) {
+      state.targetX = THREE.MathUtils.clamp(bx, -195, 195);
+      state.targetY = THREE.MathUtils.clamp(by, -175, 175);
+      state.targetZ = THREE.MathUtils.clamp(bz, 15, 195);
+      // 等待动画插值接近目标
+      for (let i = 0; i < 60; i++) {
+        await sleep(25);
+        if (Math.hypot(state.x - state.targetX, state.y - state.targetY, state.z - state.targetZ) < 1.2) break;
+      }
+    }
+
+    window.execStep = async (cmd, desc) => {
+      await callApi('POST', '/api/stepDebug', { cmd, data: {} });
+
+      // 执行 3D 数字孪生联动与前置条件校验
+      switch (cmd) {
+        case 'armToHome':
+          await moveTo(state.x, state.y, 185);
+          await moveTo(-185, -165, 185);
+          state.zone = 'Home 点';
+          break;
+        case 'armHomeToZero':
+          await moveTo(0, 0, 180);
+          state.zone = '工作区原点';
+          break;
+        case 'armWorkToZero':
+          await moveTo(state.x, state.y, 180);
+          await moveTo(0, 0, 180);
+          state.zone = '工作区原点';
+          break;
+        case 'armToBattery1': {
+          const x1 = parseFloat(initialPositions.find(i => i.id === '400')?.realPosition ?? -140);
+          await moveTo(state.x, state.y, 160);
+          await moveTo(x1, -110, 110);
+          state.zone = '电池仓 1号位上方';
+          break;
+        }
+        case 'armToBattery2': {
+          const x2 = parseFloat(initialPositions.find(i => i.id === '402')?.realPosition ?? -60);
+          await moveTo(state.x, state.y, 160);
+          await moveTo(x2, -110, 110);
+          state.zone = '电池仓 2号位上方';
+          break;
+        }
+        case 'armToBattery3': {
+          const x3 = parseFloat(initialPositions.find(i => i.id === '404')?.realPosition ?? 20);
+          await moveTo(state.x, state.y, 160);
+          await moveTo(x3, -110, 110);
+          state.zone = '电池仓 3号位上方';
+          break;
+        }
+        case 'armToUav': {
+          const xu = parseFloat(initialPositions.find(i => i.id === '410')?.realPosition ?? 110);
+          await moveTo(state.x, state.y, 175);
+          await moveTo(xu, 45, 130);
+          state.zone = 'M400 上方';
+          break;
+        }
+        case 'jawRelease':
+          state.jawOpen = true;
+          if (state.holdingBattery) {
+            state.holdingBattery.mesh.position.set(state.x, 10, state.y);
+            state.holdingBattery = null;
+          }
+          break;
+        case 'jawFixed':
+          state.jawOpen = false;
+          break;
+        case 'jawGrabFromBattSlot': {
+          if (!state.zone.includes('电池仓')) {
+            logMsg('WARN', '前置条件提醒：机械臂未在电池仓上方，已自动先定位至当前最近电池仓上方');
+          }
+          state.jawOpen = true;
+          await moveTo(state.x, state.y, 26); // 下探
+          state.jawOpen = false; // 夹紧
+          await sleep(250);
+          // 寻找附近电池绑定
+          const near = batteries.find(b => Math.hypot(b.mesh.position.x - state.x, b.mesh.position.z - state.y) < 35);
+          if (near) state.holdingBattery = near;
+          await moveTo(state.x, state.y, 140); // 上提
+          break;
+        }
+        case 'jawReleaseToBattSlot': {
+          await moveTo(state.x, state.y, 28);
+          state.jawOpen = true;
+          if (state.holdingBattery) {
+            state.holdingBattery.mesh.position.set(state.x, 10, state.y);
+            state.holdingBattery = null;
+          }
+          await sleep(250);
+          await moveTo(state.x, state.y, 140);
+          break;
+        }
+        case 'jawGrabFromUav': {
+          if (!state.zone.includes('M400')) {
+            logMsg('WARN', '前置条件提醒：机械臂不在 M400 上方，建议先执行 armToUav');
+          }
+          state.jawOpen = true;
+          await moveTo(state.x, state.y, 52);
+          state.jawOpen = false;
+          await sleep(250);
+          const uavBatt = batteries.find(b => b.onUav);
+          if (uavBatt) {
+            uavBatt.onUav = false;
+            state.holdingBattery = uavBatt;
+          }
+          await moveTo(state.x, state.y, 150);
+          break;
+        }
+        case 'jawReleaseToUav': {
+          await moveTo(state.x, state.y, 52);
+          state.jawOpen = true;
+          if (state.holdingBattery) {
+            state.holdingBattery.onUav = true;
+            state.holdingBattery = null;
+          }
+          await sleep(250);
+          await moveTo(state.x, state.y, 150);
+          break;
+        }
+        case 'jawUavPower':
+          state.jawOpen = false;
+          await moveTo(state.x, state.y, 48); // 短按
+          await sleep(180);
+          await moveTo(state.x, state.y, 62);
+          await sleep(180);
+          await moveTo(state.x, state.y, 48); // 长按3秒模拟
+          logMsg('INFO', '模拟执行：短按接长按 3 秒按压 M400 电源键...');
+          await sleep(900);
+          await moveTo(state.x, state.y, 130);
+          break;
+        case 'jawUavMatch':
+          await moveTo(110, 45, 130);
+          state.jawOpen = false;
+          await moveTo(110, 45, 48);
+          logMsg('INFO', '模拟执行：长按 5 秒进入对频状态...');
+          await sleep(1200);
+          await moveTo(110, 45, 130);
+          break;
+        case 'liftUp':
+          state.liftUp = !state.liftUp;
+          state.extraAxes[0] = state.liftUp ? 45 : 0;
+          break;
+        case 'center':
+          if (!state.liftUp) {
+            logMsg('WARN', '前置条件提醒：停机坪需先升起(liftUp)，已自动协同执行');
+            state.liftUp = true;
+            state.extraAxes[0] = 45;
+          }
+          state.centered = true;
+          state.extraAxes[1] = 28;
+          state.extraAxes[2] = 28;
+          break;
+        case 'Propeller':
+          if (!state.centered) {
+            logMsg('WARN', '前置条件拦截：必须先执行「进行一次归中 (center)」才能收桨！');
+            return;
+          }
+          state.propellerFolded = !state.propellerFolded;
+          state.extraAxes[3] = state.propellerFolded ? 90 : 0;
+          state.extraAxes[4] = state.propellerFolded ? 90 : 0;
+          break;
+      }
+      updateStatusBadges();
+    };
+
+    // ==========================================
+    // 5. 点动微分控制 (Job Debug: 按住移动，松开即停)
+    // ==========================================
+    window.startJog = (num, direction, btnEl) => {
+      if (state.jogging.active) return;
+      state.jogging = { active: true, num, direction };
+      if (btnEl) btnEl.classList.add('active');
+      callApi('POST', '/api/jobDebug', { num, enable: true, direction });
+    };
+
+    window.stopJog = (num, direction, btnEl) => {
+      if (btnEl) btnEl.classList.remove('active');
+      if (!state.jogging.active) return;
+      state.jogging.active = false;
+      callApi('POST', '/api/jobDebug', { num, enable: false, direction });
+      updateAxisSnapshotUI();
+    };
+
+    // 键盘点动快捷支持
+    window.addEventListener('keydown', e => {
+      if (e.repeat || document.activeElement.tagName === 'INPUT') return;
+      if (e.key === 'ArrowLeft')  startJog(0, -1);
+      if (e.key === 'ArrowRight') startJog(0, 1);
+      if (e.key === 'ArrowUp')    startJog(1, -1);
+      if (e.key === 'ArrowDown')  startJog(1, 1);
+      if (e.key === 'PageDown')   startJog(2, -1);
+      if (e.key === 'PageUp')     startJog(2, 1);
+    });
+    window.addEventListener('keyup', e => {
+      if (e.key === 'ArrowLeft')  stopJog(0, -1);
+      if (e.key === 'ArrowRight') stopJog(0, 1);
+      if (e.key === 'ArrowUp')    stopJog(1, -1);
+      if (e.key === 'ArrowDown')  stopJog(1, 1);
+      if (e.key === 'PageDown')   stopJog(2, -1);
+      if (e.key === 'PageUp')     stopJog(2, 1);
+    });
+
+    // ==========================================
+    // 6. 初始坐标 & 批量获取轴坐标交互
+    // ==========================================
+    function renderInitCoordTable() {
+      const tbody = document.getElementById('init-pos-tbody');
+      tbody.innerHTML = initialPositions.map((item, idx) => `
+        <tr>
+          <td title="ID:${item.id}">${item.name}</td>
+          <td style="color:#94a3b8">${item.defaultPosition}</td>
+          <td><input class="coord-input" id="pos-in-${idx}" value="${item.realPosition}" /></td>
+          <td><button class="mini-btn" onclick="saveInitPosition(${idx})">写入</button></td>
+        </tr>
+      `).join('');
+    }
+
+    window.fetchInitialPositions = async () => {
+      const res = await callApi('GET', '/api/getInitialPosition');
+      if (res && Array.isArray(res.data)) {
+        initialPositions = res.data.map((d, i) => ({
+          ...d,
+          axis: 0,
+          refPos: initialPositions[i]?.refPos || { x: parseFloat(d.realPosition) || 0, y: 0, z: 100 }
+        }));
+      } else {
+        logMsg('RES', JSON.stringify({ code: 1, msg: 'success !', data: initialPositions.map(({id,name,realPosition,defaultPosition}) => ({id,name,realPosition,defaultPosition})) }));
+      }
+      renderInitCoordTable();
+      renderGhostMarkers();
+    };
+
+    window.saveInitPosition = async (idx) => {
+      const item = initialPositions[idx];
+      const val = document.getElementById(`pos-in-${idx}`).value;
+      item.realPosition = String(val);
+      const res = await callApi('POST', '/api/setInitialPosition', { realPosition: item.realPosition, id: item.id });
+      if (!res) {
+        logMsg('RES', JSON.stringify({ code: 1, msg: 'success !' }));
+      }
+      renderGhostMarkers();
+    };
+
+    function updateAxisSnapshotUI(overrideData = null) {
+      const axes = overrideData || [
+        { num: 0, position: state.x.toFixed(1) },
+        { num: 1, position: state.y.toFixed(1) },
+        { num: 2, position: state.z.toFixed(1) },
+        { num: 3, position: state.extraAxes[0].toFixed(1) },
+        { num: 4, position: state.extraAxes[1].toFixed(1) },
+        { num: 5, position: state.extraAxes[2].toFixed(1) },
+        { num: 6, position: state.extraAxes[3].toFixed(1) },
+        { num: 7, position: state.extraAxes[4].toFixed(1) }
+      ];
+      const names = ['臂X', '臂Y', '臂Z', '升降', '归中X', '归中Y', '收桨X', '收桨Y'];
+      document.getElementById('axis-snapshot').innerHTML = axes.map(a => `
+        <div style="background:rgba(30,41,59,0.8);border:1px solid var(--border);padding:4px 6px;border-radius:4px;">
+          <div style="color:#94a3b8;font-size:10px;">[${a.num}] ${names[a.num] || ''}</div>
+          <div style="color:#38bdf8;font-weight:600;">${a.position}</div>
+        </div>
+      `).join('');
+    }
+
+    window.fetchAxisPositions = async () => {
+      const res = await callApi('GET', '/api/getAxisPosition');
+      if (res && Array.isArray(res.data)) {
+        updateAxisSnapshotUI(res.data);
+        // 同步到 3D 机械臂姿态
+        const map = Object.fromEntries(res.data.map(i => [i.num, parseFloat(i.position)]));
+        if (!isNaN(map[0])) state.targetX = map[0];
+        if (!isNaN(map[1])) state.targetY = map[1];
+        if (!isNaN(map[2])) state.targetZ = map[2];
+      } else {
+        const mockData = [
+          { num: 0, position: state.x.toFixed(1) },
+          { num: 1, position: state.y.toFixed(1) },
+          { num: 2, position: state.z.toFixed(1) },
+          { num: 3, position: state.extraAxes[0].toFixed(1) },
+          { num: 4, position: state.extraAxes[1].toFixed(1) },
+          { num: 5, position: state.extraAxes[2].toFixed(1) },
+          { num: 6, position: state.extraAxes[3].toFixed(1) },
+          { num: 7, position: state.extraAxes[4].toFixed(1) }
+        ];
+        logMsg('RES', JSON.stringify({ code: 0, msg: 'success !', data: mockData }));
+        updateAxisSnapshotUI(mockData);
+      }
+    };
+
+    function updateStatusBadges() {
+      document.getElementById('st-zone').textContent = `位置: ${state.zone}`;
+      const liftEl = document.getElementById('st-lift');
+      liftEl.textContent = `停机坪: ${state.liftUp ? '已升起' : '降落'}`;
+      liftEl.className = 'badge ' + (state.liftUp ? 'ok' : '');
+
+      const cenEl = document.getElementById('st-center');
+      cenEl.textContent = `归中: ${state.centered ? '已归中' : '未归中'}`;
+      cenEl.className = 'badge ' + (state.centered ? 'ok' : '');
+
+      const battEl = document.getElementById('st-batt');
+      battEl.textContent = `夹爪负载: ${state.holdingBattery ? '电池 #' + state.holdingBattery.id : '空'}`;
+      battEl.className = 'badge ' + (state.holdingBattery ? 'ok' : '');
+    }
+
+    // 初始化表单与轴快照
+    renderInitCoordTable();
+    updateAxisSnapshotUI();
+    logMsg('INFO', '数字孪生台就绪。夹爪已替换末端执行器，支持单步语义控制与按住微分点动。');
+
+    // ==========================================
+    // 7. 主渲染循环与运动学驱动
+    // ==========================================
+    function animate() {
+      requestAnimationFrame(animate);
+
+      // 处理点动连续微分累加
+      if (state.jogging.active) {
+        const speed = parseFloat(document.getElementById('jog-speed').value);
+        const step = speed * state.jogging.direction;
+        const n = state.jogging.num;
+        if (n === 0) state.targetX = THREE.MathUtils.clamp(state.targetX + step, -195, 195);
+        if (n === 1) state.targetY = THREE.MathUtils.clamp(state.targetY + step, -175, 175);
+        if (n === 2) state.targetZ = THREE.MathUtils.clamp(state.targetZ + step, 15, 195);
+        if (n >= 3 && n <= 7) {
+          state.extraAxes[n - 3] = THREE.MathUtils.clamp(state.extraAxes[n - 3] + step, 0, 90);
+        }
+        state.zone = '点动微调中';
+      }
+
+      // 平滑插值机械臂三轴坐标
+      state.x += (state.targetX - state.x) * 0.14;
+      state.y += (state.targetY - state.y) * 0.14;
+      state.z += (state.targetZ - state.z) * 0.14;
+
+      // 更新 3D 模型位置
+      yCarriage.position.z = state.y - 42;
+      xCarriage.position.x = state.x;
+      zCarriage.position.y = state.z + 82;
+
+      // 夹爪手指开合平滑动画
+      const targetFingerOffset = state.jawOpen ? 15 : 8.5;
+      leftFinger.position.x += (-targetFingerOffset - leftFinger.position.x) * 0.2;
+      rightFinger.position.x += (targetFingerOffset - rightFinger.position.x) * 0.2;
+
+      // 同步被夹取的电池位置
+      if (state.holdingBattery) {
+        state.holdingBattery.mesh.position.set(state.x, state.z + 10, state.y);
+      }
+      // 同步装在 M400 上的电池
+      batteries.forEach(b => {
+        if (b.onUav) {
+          b.mesh.position.set(110, uavPlatformGroup.position.y + 24, 45);
+        }
+      });
+
+      // 升降平台、归中推杆、机臂收桨动画
+      uavPlatformGroup.position.y += ((2 + state.extraAxes[0] * 0.6) - uavPlatformGroup.position.y) * 0.12;
+      const centerPush = state.extraAxes[1] * 0.65;
+      centerBars.forEach(bar => {
+        const sx = Math.sign(bar.userData.baseX);
+        const sz = Math.sign(bar.userData.baseZ);
+        bar.position.x = bar.userData.baseX - sx * centerPush;
+        bar.position.z = bar.userData.baseZ - sz * centerPush;
+      });
+      const foldRad = THREE.MathUtils.degToRad(state.extraAxes[3] * 0.7);
+      droneArms.forEach((arm, idx) => {
+        const baseAngle = Math.atan2(idx >= 2 ? 34 : -34, idx % 2 === 1 ? 34 : -34);
+        arm.rotation.y = baseAngle + (idx % 2 === 0 ? foldRad : -foldRad);
+      });
+
+      // 更新顶部实时 HUD
+      document.getElementById('hud-x').textContent = state.x.toFixed(1);
+      document.getElementById('hud-y').textContent = state.y.toFixed(1);
+      document.getElementById('hud-z').textContent = state.z.toFixed(1);
+      document.getElementById('hud-jaw').textContent = state.jawOpen ? '张开' : '紧闭';
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    animate();
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>
