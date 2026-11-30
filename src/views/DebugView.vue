@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
 import AppConfirm from '@/components/AppConfirm.vue'
 import AppIcon from '@/components/AppIcon.vue'
 import ArmScene from '@/components/arm/ArmScene.vue'
@@ -15,7 +14,6 @@ import type { InitialPositionItem } from '@/api/types'
 import {
   ARM_AXIS_META,
   ARM_COMMAND_GROUPS,
-  ARM_JAW,
   ARM_POSES,
   buildMarkers,
   parseCoordName,
@@ -59,12 +57,12 @@ const JOG_KEYS: Record<string, [number, number]> = {
   PageDown: [2, -1],
 }
 
-const route = useRoute()
 const toast = useToast()
 const nestStore = useNestStore()
 
 const {
   axes,
+  jaw,
   slots,
   uavBattery,
   carrying,
@@ -86,7 +84,7 @@ const {
   runCommand,
 } = useArmRobot()
 
-const tab = ref<TabKey>(route.meta.debugTab === 'jog' ? 'jog' : 'step')
+const tab = ref<TabKey>('step')
 const mode = ref<ConsoleMode>('sim')
 const sceneRef = ref<InstanceType<typeof ArmScene> | null>(null)
 const sceneView = ref<SceneView>('iso')
@@ -119,12 +117,12 @@ const modeText = computed(() => (mode.value === 'live' ? '实机接口' : '本�
 
 const gripText = computed(() => {
   if (carrying.value) return '夹持电池'
-  return axes.value[8] > 30 ? '张开' : '闭合'
+  return jaw.value > 0.5 ? '张开' : '闭合'
 })
 
 const liftText = computed(() => {
   const value = axes.value[3]
-  if (value >= 390) return '已升起'
+  if (value >= 230) return '已升起'
   if (value <= 40) return '已降落'
   return '升降中'
 })
@@ -167,7 +165,7 @@ const componentChips = computed(() => {
   chips.push({ label: `M400 ${uavOn.value ? '开机' : '关机'}`, on: uavOn.value })
   chips.push({ label: `已归中：${centered.value ? '是' : '否'}`, on: centered.value })
   chips.push({ label: `已收桨：${folded.value ? '是' : '否'}`, on: folded.value })
-  chips.push({ label: `停机坪：${liftText.value}`, on: axes.value[3] >= 390 })
+  chips.push({ label: `停机坪：${liftText.value}`, on: axes.value[3] >= 230 })
   return chips
 })
 
@@ -310,11 +308,11 @@ function commandTarget(cmd: string): { x: number; y: number } | null {
     case 'armWorkToZero':
       return { x: ARM_POSES.zero.x, y: ARM_POSES.zero.y }
     case 'armToBattery1':
-      return { ...ARM_POSES.slots[0] }
+      return { x: ARM_POSES.battery[0].x, y: ARM_POSES.battery[0].y }
     case 'armToBattery2':
-      return { ...ARM_POSES.slots[1] }
+      return { x: ARM_POSES.battery[1].x, y: ARM_POSES.battery[1].y }
     case 'armToBattery3':
-      return { ...ARM_POSES.slots[2] }
+      return { x: ARM_POSES.battery[2].x, y: ARM_POSES.battery[2].y }
     case 'armToUav':
       return { x: ARM_POSES.uav.x, y: ARM_POSES.uav.y }
     default:
@@ -346,11 +344,11 @@ function closePending(): void {
 
 function applyLiveIntent(cmd: string): void {
   if (cmd === 'jawGrabFromBattSlot' || cmd === 'jawGrabFromUav' || cmd === 'jawFixed') {
-    axes.value[8] = ARM_JAW.battery
+    jaw.value = 0
     return
   }
   if (cmd.startsWith('jawRelease') || cmd === 'jawRelease') {
-    axes.value[8] = ARM_JAW.open
+    jaw.value = 1
   }
 }
 
@@ -605,13 +603,6 @@ function recordBaseline(): void {
 
 /* ---------------- 生命周期 ---------------- */
 
-watch(
-  () => route.meta.debugTab,
-  (value) => {
-    if (value === 'step' || value === 'jog') tab.value = value
-  },
-)
-
 watch(tab, (next, previous) => {
   if (previous === 'jog' && next !== 'jog') releaseJog()
   if (next === 'jog' && mode.value === 'live') startPolling()
@@ -657,6 +648,8 @@ onBeforeUnmount(() => {
       <ArmScene
         ref="sceneRef"
         :axes="axes"
+        :jaw="jaw"
+        :prop-fold="folded ? 1 : 0"
         :slots="slots"
         :uav-battery="uavBattery"
         :carrying="carrying"

@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import AppIcon from '@/components/AppIcon.vue'
-import { appMenu } from '@/router'
+import { appMenu } from '@/router/menu'
 import { useAppStore } from '@/stores/app'
 import { useNestStore } from '@/stores/nest'
 import sidebarWave from '@/assets/images/sidebar_bottom_wave.png'

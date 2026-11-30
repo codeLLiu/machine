@@ -6,60 +6,6 @@ import FeaturePending from '@/components/FeaturePending.vue'
 import NestStatusView from '@/views/NestStatusView.vue'
 import { useUserStore } from '@/stores/user'
 
-export interface MenuItem {
-  name: string
-  title: string
-  icon: string
-}
-
-export interface MenuGroup {
-  label: string
-  items: MenuItem[]
-}
-
-/** 侧栏菜单：分组与图标对照 UI 优化方案设计稿 */
-export const appMenu: MenuGroup[] = [
-  {
-    label: '总览',
-    items: [{ name: 'overview', title: '机巢状态', icon: 'navStatus' }],
-  },
-  {
-    label: '配置',
-    items: [
-      { name: 'config-camera', title: '摄像头', icon: 'navCamera' },
-      { name: 'config-plc', title: 'PLC', icon: 'navPlc' },
-      { name: 'config-mqtt', title: 'MQTT', icon: 'navMqtt' },
-    ],
-  },
-  {
-    label: '调试',
-    items: [
-      { name: 'debug-module', title: '单步调试', icon: 'navModuleDebug' },
-      { name: 'debug-jog', title: '点动调试', icon: 'navFuncDebug' },
-      { name: 'module-params', title: '模块参数', icon: 'navParams' },
-    ],
-  },
-  {
-    label: '系统',
-    items: [{ name: 'system', title: '系统服务', icon: 'navSystem' }],
-  },
-]
-
-export interface MenuTrail {
-  title: string
-  group: string
-}
-
-/** 顶栏面包屑：按当前路由名找到所属分组与菜单标题 */
-export function findMenuTrail(name: string | symbol | null | undefined): MenuTrail {
-  if (typeof name !== 'string') return { title: '', group: '' }
-  for (const group of appMenu) {
-    const item = group.items.find((entry) => entry.name === name)
-    if (item) return { title: item.title, group: group.label }
-  }
-  return { title: '', group: '' }
-}
-
 const routes: RouteRecordRaw[] = [
   {
     path: '/login',
@@ -100,13 +46,13 @@ const routes: RouteRecordRaw[] = [
         path: 'debug/module',
         name: 'debug-module',
         component: () => import('@/views/DebugView.vue'),
-        meta: { title: '模块调试', debugTab: 'step' },
+        meta: { title: '单步调试' },
       },
       {
+        /* 点动调试已并入调试台页签，旧地址自动跳转 */
         path: 'debug/jog',
         name: 'debug-jog',
-        component: () => import('@/views/DebugView.vue'),
-        meta: { title: '点动调试', debugTab: 'jog' },
+        redirect: '/debug/module',
       },
       {
         path: 'module-params',

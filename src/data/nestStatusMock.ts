@@ -75,7 +75,6 @@ export const nestStatusMock = {
       icon: 'gearSolid',
       items: [
         { label: '单步调试', icon: 'stack', route: 'debug-module' },
-        { label: '点动调试', icon: 'stack', route: 'debug-jog' },
         { label: '模块参数', icon: 'navParams', route: 'module-params' },
       ],
     },

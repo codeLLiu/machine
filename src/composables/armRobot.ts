@@ -2,7 +2,7 @@ import { onScopeDispose, ref } from 'vue'
 import type { AxisPositionItem, InitialPositionItem } from '@/api/types'
 
 /* ============================================================
-   轴定义 / 位姿常量
+   轴定义 / 位姿常量（与 docs/UI设计稿/机械臂4.html 保持一致）
    ============================================================ */
 
 export interface ArmAxisMeta {
@@ -16,67 +16,63 @@ export interface ArmAxisMeta {
 }
 
 export const ARM_AXIS_META: ArmAxisMeta[] = [
-  { num: 0, name: '机械臂 X 轴', short: 'X', neg: '左移', pos: '右移', min: -600, max: 600 },
-  { num: 1, name: '机械臂 Y 轴', short: 'Y', neg: '后移', pos: '前移', min: -400, max: 400 },
-  { num: 2, name: '机械臂 Z 轴', short: 'Z', neg: '下移', pos: '上移', min: 0, max: 300 },
-  { num: 3, name: '升降平台', short: 'L', neg: '下降', pos: '上升', min: 0, max: 400 },
-  { num: 4, name: '归中 X 轴', short: 'CX', neg: '向外', pos: '向内', min: 0, max: 100 },
-  { num: 5, name: '归中 Y 轴', short: 'CY', neg: '向外', pos: '向内', min: 0, max: 100 },
-  { num: 6, name: '收桨 X 轴', short: 'PX', neg: '向外', pos: '向内', min: 0, max: 100 },
-  { num: 7, name: '收桨 Y 轴', short: 'PY', neg: '向外', pos: '向内', min: 0, max: 100 },
+  { num: 0, name: '机械臂 X 轴', short: 'X', neg: '左移', pos: '右移', min: -500, max: 500 },
+  { num: 1, name: '机械臂 Y 轴', short: 'Y', neg: '后移', pos: '前移', min: -500, max: 500 },
+  { num: 2, name: '机械臂 Z 轴', short: 'Z', neg: '下移', pos: '上移', min: 0, max: 600 },
+  { num: 3, name: '升降平台', short: 'L', neg: '下降', pos: '上升', min: 0, max: 260 },
+  { num: 4, name: '归中 X 轴', short: 'CX', neg: '向外', pos: '向内', min: -100, max: 100 },
+  { num: 5, name: '归中 Y 轴', short: 'CY', neg: '向外', pos: '向内', min: -100, max: 100 },
+  { num: 6, name: '收桨 X 轴', short: 'PX', neg: '向外', pos: '向内', min: -80, max: 80 },
+  { num: 7, name: '收桨 Y 轴', short: 'PY', neg: '向外', pos: '向内', min: -80, max: 80 },
 ]
 
-/** 仿真位姿，与 ArmScene 的 1:100 映射保持一致（实机以 /api 返回坐标为准） */
+/** 3D 场景使用同一套映射：X/Y ±500 → ±2.25 / ±1.75，Z 0~600 → 0.25~2.40 */
 export const ARM_POSES = {
-  home: { x: -560, y: -350, z: 300 },
-  zero: { x: 0, y: 0, z: 300 },
-  slots: [
-    { x: -478, y: 200 },
-    { x: -353, y: 200 },
-    { x: -228, y: 200 },
+  home: { x: -420, y: -380, z: 520 },
+  zero: { x: 0, y: 0, z: 320 },
+  battery: [
+    { x: -340, y: 320, z: 390 },
+    { x: 0, y: 320, z: 390 },
+    { x: 340, y: 320, z: 390 },
   ],
-  slotZ: 10,
-  uav: { x: 250, y: 0 },
-  uavButtonZ: 235,
-  liftUp: 400,
+  uav: { x: 0, y: -250 },
 }
 
-/** 判断“机械臂在某点上方”的容差（mm） */
-export const ARM_TOL = 25
-/** 夹爪半开口（mm） */
-export const ARM_JAW = { open: 55, empty: 8, battery: 40 }
+export const BATTERY_PICK_Z = 200
+/** 停机坪升起位 */
+export const ARM_LIFT_UP = 240
+/** 判断「机械臂在某点上方」的容差（mm） */
+export const ARM_NEAR_POSE = 160
+/** 电池仓对位容差（mm） */
+export const ARM_SLOT_TOL = 180
 
-const ARM_SPEED = [500, 500, 300, 200, 60, 60, 60, 60, 150]
+const JOG_SPEED = [120, 120, 85, 55, 52, 52, 46, 46]
 
 /** 初始坐标默认清单：实机以 /api/getInitialPosition 返回为准 */
 export const DEFAULT_INITIAL_POSITIONS: InitialPositionItem[] = [
-  { id: '400', name: '电池仓1号位机械臂X轴', realPosition: '-478', defaultPosition: '-478' },
-  { id: '401', name: '电池仓1号位机械臂Y轴', realPosition: '200', defaultPosition: '200' },
-  { id: '402', name: '电池仓2号位机械臂X轴', realPosition: '-353', defaultPosition: '-353' },
-  { id: '403', name: '电池仓2号位机械臂Y轴', realPosition: '200', defaultPosition: '200' },
-  { id: '404', name: '电池仓3号位机械臂X轴', realPosition: '-228', defaultPosition: '-228' },
-  { id: '405', name: '电池仓3号位机械臂Y轴', realPosition: '200', defaultPosition: '200' },
-  { id: '406', name: '电池仓取放位机械臂Z轴', realPosition: '10', defaultPosition: '10' },
-  { id: '410', name: 'M400上方机械臂X轴', realPosition: '250', defaultPosition: '250' },
-  { id: '411', name: 'M400上方机械臂Y轴', realPosition: '0', defaultPosition: '0' },
-  { id: '412', name: 'M400电池取放位机械臂Z轴', realPosition: '160', defaultPosition: '160' },
-  { id: '413', name: 'M400电池按键位机械臂Z轴', realPosition: '235', defaultPosition: '235' },
-  { id: '420', name: '工作区原点机械臂X轴', realPosition: '0', defaultPosition: '0' },
-  { id: '421', name: '工作区原点机械臂Y轴', realPosition: '0', defaultPosition: '0' },
-  { id: '422', name: '工作区原点机械臂Z轴', realPosition: '300', defaultPosition: '300' },
-  { id: '430', name: 'Home点机械臂X轴', realPosition: '-560', defaultPosition: '-560' },
-  { id: '431', name: 'Home点机械臂Y轴', realPosition: '-350', defaultPosition: '-350' },
-  { id: '432', name: 'Home点机械臂Z轴', realPosition: '300', defaultPosition: '300' },
-  { id: '440', name: '升降平台上升位', realPosition: '400', defaultPosition: '400' },
-  { id: '441', name: '升降平台下降位', realPosition: '0', defaultPosition: '0' },
-  { id: '442', name: '归中X轴闭合位', realPosition: '100', defaultPosition: '100' },
-  { id: '443', name: '归中Y轴闭合位', realPosition: '100', defaultPosition: '100' },
-  { id: '444', name: '收桨X轴闭合位', realPosition: '100', defaultPosition: '100' },
-  { id: '445', name: '收桨Y轴闭合位', realPosition: '100', defaultPosition: '100' },
+  { id: '401', name: '工作区原点机械臂 X 轴', realPosition: '0', defaultPosition: '0' },
+  { id: '402', name: '工作区原点机械臂 Y 轴', realPosition: '0', defaultPosition: '0' },
+  { id: '403', name: '工作区原点机械臂 Z 轴', realPosition: '320', defaultPosition: '320' },
+  { id: '410', name: 'Home 点机械臂 X 轴', realPosition: '-420', defaultPosition: '-420' },
+  { id: '411', name: 'Home 点机械臂 Y 轴', realPosition: '-380', defaultPosition: '-380' },
+  { id: '412', name: 'Home 点机械臂 Z 轴', realPosition: '520', defaultPosition: '520' },
+  { id: '420', name: '电池仓 1 号位机械臂 X 轴', realPosition: '-340', defaultPosition: '-340' },
+  { id: '421', name: '电池仓 1 号位机械臂 Y 轴', realPosition: '320', defaultPosition: '320' },
+  { id: '422', name: '电池仓 1 号位机械臂 Z 轴', realPosition: '390', defaultPosition: '390' },
+  { id: '430', name: '电池仓 2 号位机械臂 X 轴', realPosition: '0', defaultPosition: '0' },
+  { id: '431', name: '电池仓 2 号位机械臂 Y 轴', realPosition: '320', defaultPosition: '320' },
+  { id: '440', name: '电池仓 3 号位机械臂 X 轴', realPosition: '340', defaultPosition: '340' },
+  { id: '450', name: 'M400 上方机械臂 X 轴', realPosition: '0', defaultPosition: '0' },
+  { id: '451', name: 'M400 上方机械臂 Y 轴', realPosition: '-250', defaultPosition: '-250' },
+  { id: '460', name: '升降平台', realPosition: '20', defaultPosition: '20' },
+  { id: '470', name: '归中 X 轴', realPosition: '0', defaultPosition: '0' },
+  { id: '471', name: '归中 Y 轴', realPosition: '0', defaultPosition: '0' },
+  { id: '480', name: '收桨 X 轴', realPosition: '0', defaultPosition: '0' },
+  { id: '481', name: '收桨 Y 轴', realPosition: '0', defaultPosition: '0' },
 ]
 
 /* ============================================================
-   单步命令目录（文案沿用设计稿，cmd 与接口文档一致）
+   单步命令目录
    ============================================================ */
 
 export interface ArmCommand {
@@ -99,32 +95,32 @@ export const ARM_COMMAND_GROUPS: ArmCommandGroup[] = [
     title: '机械臂定位',
     desc: '整段位姿动作',
     items: [
-      { cmd: 'armToHome', label: '回 Home 点', icon: 'H', tip: '如果不在原点，先回到工作区原点。' },
+      { cmd: 'armToHome', label: '回 Home 点', icon: 'H', tip: '如果不在原点，先回到工作原点。' },
       { cmd: 'armHomeToZero', label: 'Home → 工作原点', icon: '0', tip: '机械臂要在 Home 点。' },
       { cmd: 'armWorkToZero', label: '工作区 → 原点', icon: '↩', tip: '机械臂要在工作区。' },
-      { cmd: 'armToBattery1', label: '去电池仓 1', icon: 'B1', tip: '如果不在原点，先回到工作区原点。' },
-      { cmd: 'armToBattery2', label: '去电池仓 2', icon: 'B2', tip: '如果不在原点，先回到工作区原点。' },
-      { cmd: 'armToBattery3', label: '去电池仓 3', icon: 'B3', tip: '如果不在原点，先回到工作区原点。' },
-      { cmd: 'armToUav', label: '去 M400 上方', icon: 'U', tip: '如果不在原点，先回到工作区原点。' },
+      { cmd: 'armToBattery1', label: '去电池仓 1', icon: 'B1', tip: '如果不在原点，先回到工作原点。' },
+      { cmd: 'armToBattery2', label: '去电池仓 2', icon: 'B2', tip: '如果不在原点，先回到工作原点。' },
+      { cmd: 'armToBattery3', label: '去电池仓 3', icon: 'B3', tip: '如果不在原点，先回到工作原点。' },
+      { cmd: 'armToUav', label: '去 M400 上方', icon: 'U', tip: '如果不在原点，先回到工作原点。' },
     ],
   },
   {
     key: 'jaw',
-    title: '夹爪 / 电池',
+    title: '夹爪 / 电池作业',
     desc: '下探、抓取、释放',
     items: [
       { cmd: 'jawGrabFromBattSlot', label: '抓起电池仓电池', icon: 'G↓', tip: '机械臂已经移动到电池仓上方。' },
       { cmd: 'jawReleaseToBattSlot', label: '放回电池仓', icon: 'P↓', tip: '机械臂已经移动到电池仓上方。' },
       { cmd: 'jawGrabFromUav', label: '抓起 M400 电池', icon: 'G↑', tip: '机械臂已经移动到无人机上方。' },
       { cmd: 'jawReleaseToUav', label: '放下 M400 电池', icon: 'P↑', tip: '机械臂已经移动到无人机上方。' },
-      { cmd: 'jawUavPower', label: 'M400 开关机', icon: '⏻', tip: '短按接长按 3 秒；机械臂在无人机上方。' },
-      { cmd: 'jawUavMatch', label: 'M400 对频', icon: 'RF', tip: '按键长按 5 秒。' },
+      { cmd: 'jawUavPower', label: 'M400 开关机', icon: '⏻', tip: '机械臂在 M400 上方，短按接长按。' },
+      { cmd: 'jawUavMatch', label: 'M400 对频', icon: 'RF', tip: '机械臂在 M400 上方，按键长按 5 秒。' },
     ],
   },
   {
     key: 'nest',
     title: '机巢机构',
-    desc: '升降、归中、收桨、夹爪',
+    desc: '升降、归中、收桨、夹爪状态',
     items: [
       { cmd: 'liftUp', label: '停机坪升起', icon: '↑', tip: '升降平台上升至作业高度。' },
       { cmd: 'center', label: '执行一次归中', icon: '◎', tip: '停机坪要停在上方。' },
@@ -177,16 +173,11 @@ export function buildMarkers(coords: InitialPositionItem[], activeGroup: string)
 }
 
 /* ============================================================
-   仿真 / 渲染状态引擎
+   仿真引擎
    ============================================================ */
 
-interface Motion {
-  entries: Array<[number, number]>
-  from: number[]
-  el: number
-  dur: number
-  resolve: () => void
-  reject: (error: Error) => void
+function easeInOutCubic(t: number): number {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
 }
 
 function clampAxis(num: number, value: number): number {
@@ -195,9 +186,23 @@ function clampAxis(num: number, value: number): number {
   return Math.min(meta.max, Math.max(meta.min, value))
 }
 
+function mapLift(value: number): number {
+  return 0.08 + (Number(value) / 260) * 0.65
+}
+
+interface Motion {
+  entries: Array<[number, number]>
+  starts: number[]
+  elapsed: number
+  duration: number
+  resolve: () => void
+  reject: (error: Error) => void
+}
+
 export function useArmRobot() {
-  /** 0~7 为接口轴，8 为夹爪半开口（mm） */
-  const axes = ref<number[]>([-120, -100, 300, 20, 0, 0, 0, 0, ARM_JAW.empty])
+  const axes = ref<number[]>([-120, -100, 320, 20, 0, 0, 0, 0])
+  /** 夹爪开合目标 0（闭合）~1（张开），3D 内部再做缓动 */
+  const jaw = ref(1)
   const slots = ref<boolean[]>([true, true, true])
   const uavBattery = ref(true)
   const carrying = ref<'slot' | 'uav' | null>(null)
@@ -207,39 +212,38 @@ export function useArmRobot() {
   const matching = ref(false)
   const pressing = ref(false)
   const coords = ref<InitialPositionItem[]>(DEFAULT_INITIAL_POSITIONS.map((item) => ({ ...item })))
-  const timeScale = ref(1.5)
   const jogScale = ref(0.5)
 
   let motion: Motion | null = null
   const jogs: Record<number, number> = {}
 
-  function move(target: Record<number, number>, minDuration = 0): Promise<void> {
+  function animate(target: Record<number, number>, duration = 700): Promise<void> {
     return new Promise((resolve, reject) => {
       const entries = Object.entries(target)
         .map(([key, value]) => [Number(key), clampAxis(Number(key), value)] as [number, number])
-        .filter(([index]) => index >= 0 && index <= 8)
-      const from = axes.value.slice()
-      let duration = minDuration
-      for (const [index, value] of entries) {
-        duration = Math.max(duration, Math.abs(value - from[index]) / ARM_SPEED[index])
+        .filter(([num]) => Number.isFinite(num) && num >= 0 && num <= 7)
+      if (!entries.length) {
+        resolve()
+        return
       }
-      motion = { entries, from, el: 0, dur: Math.max(duration, 0.05), resolve, reject }
+      const starts = entries.map(([num]) => axes.value[num])
+      motion = { entries, starts, elapsed: 0, duration: Math.max(1, duration), resolve, reject }
     })
   }
 
-  function wait(seconds: number): Promise<void> {
-    return move({}, seconds)
+  function sleep(ms: number): Promise<void> {
+    return new Promise((resolve) => window.setTimeout(resolve, ms))
   }
 
   function advance(dt: number): void {
     const running = motion
     if (running) {
-      running.el += dt * timeScale.value
-      const k = Math.min(1, running.el / running.dur)
-      const eased = k * k * (3 - 2 * k)
-      for (const [index, value] of running.entries) {
-        axes.value[index] = running.from[index] + (value - running.from[index]) * eased
-      }
+      running.elapsed += dt * 1000
+      const k = Math.min(1, running.elapsed / running.duration)
+      const eased = easeInOutCubic(k)
+      running.entries.forEach(([num, endValue], index) => {
+        axes.value[num] = clampAxis(num, running.starts[index] + (endValue - running.starts[index]) * eased)
+      })
       if (k >= 1) {
         motion = null
         running.resolve()
@@ -249,20 +253,18 @@ export function useArmRobot() {
 
     for (const key in jogs) {
       const num = Number(key)
-      const direction = jogs[key]
-      axes.value[num] = clampAxis(num, axes.value[num] + direction * ARM_SPEED[num] * jogScale.value * dt)
+      axes.value[num] = clampAxis(num, axes.value[num] + jogs[key] * JOG_SPEED[num] * jogScale.value * dt)
     }
   }
 
   let frameId = 0
-  let lastFrame = 0
+  let lastFrame = performance.now()
   function frame(now: number): void {
     const dt = Math.min(0.05, (now - lastFrame) / 1000)
     lastFrame = now
     advance(dt)
     frameId = requestAnimationFrame(frame)
   }
-  lastFrame = performance.now()
   frameId = requestAnimationFrame(frame)
   onScopeDispose(() => cancelAnimationFrame(frameId))
 
@@ -310,249 +312,214 @@ export function useArmRobot() {
     coords.value = DEFAULT_INITIAL_POSITIONS.map((item) => ({ ...item }))
   }
 
-  /* ---------- 位姿（初始坐标优先，缺失时回退到默认位姿） ---------- */
-
-  function coordValue(id: string): number | null {
-    const found = coords.value.find((item) => item.id === id)
-    if (!found) return null
-    const value = Number(found.realPosition)
-    return Number.isFinite(value) ? value : null
-  }
-
-  function homePose(): { x: number; y: number; z: number } {
-    return {
-      x: coordValue('430') ?? ARM_POSES.home.x,
-      y: coordValue('431') ?? ARM_POSES.home.y,
-      z: coordValue('432') ?? ARM_POSES.home.z,
-    }
-  }
-
-  function zeroPose(): { x: number; y: number; z: number } {
-    return {
-      x: coordValue('420') ?? ARM_POSES.zero.x,
-      y: coordValue('421') ?? ARM_POSES.zero.y,
-      z: coordValue('422') ?? ARM_POSES.zero.z,
-    }
-  }
-
-  function slotPose(index: number): { x: number; y: number } {
-    const base = 400 + index * 2
-    return {
-      x: coordValue(String(base)) ?? ARM_POSES.slots[index].x,
-      y: coordValue(String(base + 1)) ?? ARM_POSES.slots[index].y,
-    }
-  }
-
-  function uavPose(): { x: number; y: number } {
-    return {
-      x: coordValue('410') ?? ARM_POSES.uav.x,
-      y: coordValue('411') ?? ARM_POSES.uav.y,
-    }
-  }
-
-  function slotPickZ(): number {
-    return clampAxis(2, coordValue('406') ?? ARM_POSES.slotZ)
-  }
-
-  function uavButtonZ(): number {
-    return clampAxis(2, coordValue('413') ?? ARM_POSES.uavButtonZ)
-  }
-
   /* ---------- 位姿判断 ---------- */
 
-  function near(x: number, y: number): boolean {
-    return Math.hypot(axes.value[0] - x, axes.value[1] - y) < ARM_TOL
+  function nearPose(pose: { x: number; y: number }, tolerance = ARM_NEAR_POSE): boolean {
+    return Math.hypot(axes.value[0] - pose.x, axes.value[1] - pose.y) <= tolerance
   }
 
-  function slotIndex(): number {
-    return ARM_POSES.slots.findIndex((_pose, index) => {
-      const target = slotPose(index)
-      return near(target.x, target.y)
+  function findBatterySlot(): number {
+    let best = -1
+    let bestDistance = Infinity
+    ARM_POSES.battery.forEach((pose, index) => {
+      const distance = Math.hypot(axes.value[0] - pose.x, axes.value[1] - pose.y)
+      if (distance < ARM_SLOT_TOL && distance < bestDistance) {
+        best = index
+        bestDistance = distance
+      }
     })
-  }
-
-  function overUav(): boolean {
-    const pose = uavPose()
-    return near(pose.x, pose.y)
-  }
-
-  function atHome(): boolean {
-    const pose = homePose()
-    return near(pose.x, pose.y)
+    return best
   }
 
   function liftRaised(): boolean {
-    return axes.value[3] >= 390
+    return axes.value[3] >= 230
   }
 
+  /** M400 电池在场景中的高度 → 夹爪取放时的 Z 轴坐标 */
   function uavPickZ(): number {
-    const platformY = -2 + axes.value[3] * 0.0075
-    const batteryY = platformY + 1.15
-    return clampAxis(2, (batteryY - 0.77) / 0.01)
+    const worldY = mapLift(axes.value[3]) + 0.6 + 0.2 + 0.48
+    return clampAxis(2, ((worldY - 0.25) / 2.15) * 600)
   }
 
   function uavApproachZ(): number {
-    return clampAxis(2, Math.max(240, uavPickZ() + 100))
+    return clampAxis(2, Math.max(430, uavPickZ() + 105))
   }
 
   /* ---------- 动作序列 ---------- */
 
-  async function raise(): Promise<void> {
-    await move({ 2: zeroPose().z })
-  }
+  async function moveArmTo(target: { x: number; y: number; z: number }, duration = 700): Promise<void> {
+    const currentZ = axes.value[2]
+    const targetZ = clampAxis(2, target.z)
+    const safeZ = clampAxis(2, Math.max(currentZ, targetZ, 420))
 
-  async function goXY(x: number, y: number): Promise<void> {
-    await move({ 0: x, 1: y })
-  }
-
-  async function toXY(x: number, y: number): Promise<void> {
-    if (atHome()) {
-      const zero = zeroPose()
-      await raise()
-      await goXY(zero.x, zero.y)
+    if (Math.abs(safeZ - currentZ) > 4) {
+      await animate({ 2: safeZ }, 440)
     }
-    await raise()
-    await goXY(x, y)
+
+    await animate({ 0: target.x, 1: target.y }, duration)
+
+    if (Math.abs(targetZ - safeZ) > 4) {
+      await animate({ 2: targetZ }, Math.max(360, duration * 0.78))
+    } else {
+      axes.value[2] = targetZ
+    }
+  }
+
+  async function moveArmVerticalTo(z: number, duration = 600): Promise<void> {
+    await animate({ 2: z }, duration)
   }
 
   async function press(seconds: number): Promise<void> {
     pressing.value = true
     try {
-      await wait(seconds)
+      await sleep(seconds * 1000)
     } finally {
       pressing.value = false
     }
   }
 
   async function armToHome(): Promise<void> {
-    const home = homePose()
-    await raise()
-    await goXY(home.x, home.y)
-    await move({ 2: home.z })
+    await moveArmTo(ARM_POSES.home, 950)
   }
 
-  async function armToZero(): Promise<void> {
-    const zero = zeroPose()
-    await raise()
-    await goXY(zero.x, zero.y)
+  async function armHomeToZero(): Promise<void> {
+    await moveArmTo(ARM_POSES.zero, 900)
   }
 
   async function armToBattery(index: number): Promise<void> {
-    const pose = slotPose(index)
-    await toXY(pose.x, pose.y)
+    await moveArmTo(ARM_POSES.battery[index], 900)
   }
 
   async function armToUav(): Promise<void> {
-    const pose = uavPose()
-    await toXY(pose.x, pose.y)
-    await move({ 2: uavApproachZ() })
+    await moveArmTo({ x: ARM_POSES.uav.x, y: ARM_POSES.uav.y, z: uavApproachZ() }, 900)
   }
 
   async function jawGrabFromBattSlot(): Promise<void> {
-    const index = slotIndex()
-    await move({ 8: ARM_JAW.open })
-    await move({ 2: slotPickZ() })
-    if (index >= 0 && slots.value[index]) {
-      slots.value[index] = false
-      carrying.value = 'slot'
+    const index = findBatterySlot()
+    if (index < 0) throw new Error('请先将机械臂移动到电池仓上方')
+    if (!slots.value[index]) throw new Error('该电池仓没有电池')
+
+    if (jaw.value < 0.5) {
+      jaw.value = 1
+      await sleep(220)
     }
-    await move({ 8: ARM_JAW.battery })
-    await raise()
+
+    await moveArmVerticalTo(BATTERY_PICK_Z, 700)
+    jaw.value = 0
+    await sleep(360)
+
+    slots.value[index] = false
+    carrying.value = 'slot'
+    await moveArmVerticalTo(BATTERY_PICK_Z + 90, 480)
   }
 
   async function jawReleaseToBattSlot(): Promise<void> {
-    const index = slotIndex()
-    await move({ 2: slotPickZ() })
-    if (carrying.value && index >= 0 && !slots.value[index]) {
-      slots.value[index] = true
-      carrying.value = null
-    }
-    await move({ 8: ARM_JAW.open })
-    await raise()
+    const index = findBatterySlot()
+    if (index < 0) throw new Error('请先将机械臂移动到电池仓上方')
+    if (!carrying.value) throw new Error('夹爪没有可放下的电池')
+
+    await moveArmVerticalTo(BATTERY_PICK_Z + 60, 400)
+    await moveArmVerticalTo(BATTERY_PICK_Z, 650)
+    jaw.value = 1
+    await sleep(340)
+
+    slots.value[index] = true
+    carrying.value = null
+    await moveArmVerticalTo(BATTERY_PICK_Z + 100, 460)
   }
 
   async function jawGrabFromUav(): Promise<void> {
-    await move({ 8: ARM_JAW.open })
-    await move({ 2: uavPickZ() })
-    if (overUav() && uavBattery.value) {
-      uavBattery.value = false
-      carrying.value = 'uav'
+    if (carrying.value) throw new Error('夹爪已有物体')
+    if (!nearPose(ARM_POSES.uav, ARM_SLOT_TOL)) throw new Error('请先将机械臂移动到 M400 上方')
+    if (!uavBattery.value) throw new Error('M400 电池已取出')
+
+    if (jaw.value < 0.5) {
+      jaw.value = 1
+      await sleep(220)
     }
-    await move({ 8: ARM_JAW.battery })
-    await raise()
+
+    await moveArmVerticalTo(uavPickZ(), 720)
+    jaw.value = 0
+    await sleep(380)
+
+    uavBattery.value = false
+    carrying.value = 'uav'
+    await moveArmVerticalTo(uavPickZ() + 90, 480)
   }
 
   async function jawReleaseToUav(): Promise<void> {
-    await move({ 2: uavPickZ() })
-    if (carrying.value && overUav() && !uavBattery.value) {
-      uavBattery.value = true
-      carrying.value = null
-    }
-    await move({ 8: ARM_JAW.open })
-    await raise()
+    if (!nearPose(ARM_POSES.uav, ARM_SLOT_TOL)) throw new Error('请先将机械臂移动到 M400 上方')
+    if (!carrying.value) throw new Error('夹爪没有可放下的电池')
+
+    await moveArmVerticalTo(uavPickZ() + 70, 430)
+    await moveArmVerticalTo(uavPickZ(), 680)
+    jaw.value = 1
+    await sleep(360)
+
+    uavBattery.value = true
+    carrying.value = null
+    await moveArmVerticalTo(uavPickZ() + 100, 480)
   }
 
   async function jawUavPower(): Promise<void> {
-    const buttonZ = uavButtonZ()
-    const hover = Math.max(uavPickZ() + 55, buttonZ + 20)
-    await move({ 8: ARM_JAW.empty })
-    await move({ 2: hover })
-    await move({ 2: buttonZ })
-    await press(0.4)
-    await move({ 2: hover })
-    await wait(0.25)
-    await move({ 2: buttonZ })
-    await press(1.6)
+    if (carrying.value) throw new Error('夹爪携物时不能执行无人机按键动作')
+    if (!nearPose(ARM_POSES.uav, ARM_SLOT_TOL)) throw new Error('请先将机械臂移动到 M400 上方')
+
+    const z0 = axes.value[2]
+    await animate({ 2: Math.max(90, z0 - 35) }, 260)
+    await press(0.32)
+    await animate({ 2: z0 }, 260)
     uavOn.value = !uavOn.value
-    await raise()
   }
 
   async function jawUavMatch(): Promise<void> {
-    if (!overUav()) {
-      const pose = uavPose()
-      await toXY(pose.x, pose.y)
-    }
-    await move({ 8: ARM_JAW.empty })
-    await move({ 2: uavButtonZ() })
+    if (carrying.value) throw new Error('夹爪携物时不能执行对频动作')
+    if (!nearPose(ARM_POSES.uav, ARM_SLOT_TOL)) throw new Error('请先将机械臂移动到 M400 上方')
+
+    const z0 = axes.value[2]
+    await animate({ 2: Math.max(90, z0 - 30) }, 240)
     matching.value = true
     try {
-      await press(2.6)
+      // 长按演示：1.8 秒代表长按过程
+      await sleep(1800)
     } finally {
       matching.value = false
     }
-    await raise()
+    await animate({ 2: z0 }, 260)
   }
 
   async function liftUp(): Promise<void> {
-    await move({ 3: clampAxis(3, coordValue('440') ?? ARM_POSES.liftUp) })
+    await animate({ 3: ARM_LIFT_UP }, 1100)
   }
 
   async function center(): Promise<void> {
-    await move({ 4: 80, 5: 80 })
-    await wait(0.35)
-    await move({ 4: 0, 5: 0 })
+    await animate({ 4: 80, 5: 80 }, 520)
+    await sleep(300)
+    await animate({ 4: 0, 5: 0 }, 620)
     centered.value = true
   }
 
   async function propeller(): Promise<void> {
-    await move({ 6: 80, 7: 80 })
-    folded.value = true
-    await wait(0.35)
-    await move({ 6: 0, 7: 0 })
+    await animate({ 6: 72, 7: 72 }, 420)
+    folded.value = !folded.value
+    await sleep(440)
+    await animate({ 6: 0, 7: 0 }, 420)
   }
 
   async function jawRelease(): Promise<void> {
-    await move({ 8: ARM_JAW.open })
+    jaw.value = 1
+    await sleep(380)
   }
 
   async function jawFixed(): Promise<void> {
-    await move({ 8: carrying.value ? ARM_JAW.battery : ARM_JAW.empty })
+    jaw.value = 0
+    await sleep(420)
   }
 
   const RUNNERS: Record<string, () => Promise<void>> = {
     armToHome,
-    armHomeToZero: armToZero,
-    armWorkToZero: armToZero,
+    armHomeToZero,
+    armWorkToZero: armHomeToZero,
     armToBattery1: () => armToBattery(0),
     armToBattery2: () => armToBattery(1),
     armToBattery3: () => armToBattery(2),
@@ -575,44 +542,39 @@ export function useArmRobot() {
   function preconditionError(cmd: string): string | null {
     switch (cmd) {
       case 'armHomeToZero':
-        return atHome() ? null : '机械臂不在 Home 点'
+        return nearPose(ARM_POSES.home, 170) ? null : '机械臂需先在 Home 点'
       case 'armWorkToZero':
-        return atHome() ? '机械臂在 Home 点，请先执行 Home → 工作区原点' : null
+        return nearPose(ARM_POSES.home, 170) ? '机械臂当前在 Home 点，请先执行 Home → 工作原点' : null
       case 'jawGrabFromBattSlot': {
-        if (carrying.value) return '夹爪已夹持电池'
-        const index = slotIndex()
-        if (index < 0) return '机械臂不在电池仓上方（或坐标未对准）'
-        return slots.value[index] ? null : `电池仓 ${index + 1} 号位没有电池`
+        if (carrying.value) return '夹爪已有物体'
+        const index = findBatterySlot()
+        if (index < 0) return '请先将机械臂移动到电池仓上方'
+        return slots.value[index] ? null : '该电池仓没有电池'
       }
       case 'jawReleaseToBattSlot': {
-        if (!carrying.value) return '夹爪上没有电池'
-        const index = slotIndex()
-        if (index < 0) return '机械臂不在电池仓上方（或坐标未对准）'
-        return slots.value[index] ? `电池仓 ${index + 1} 号位已有电池` : null
+        if (findBatterySlot() < 0) return '请先将机械臂移动到电池仓上方'
+        return carrying.value ? null : '夹爪没有可放下的电池'
       }
       case 'jawGrabFromUav':
-        if (carrying.value) return '夹爪已夹持电池'
-        if (!overUav()) return '机械臂不在 M400 上方'
-        if (!liftRaised()) return '停机坪还没升起'
-        return uavBattery.value ? null : 'M400 上没有电池'
+        if (carrying.value) return '夹爪已有物体'
+        if (!nearPose(ARM_POSES.uav, ARM_SLOT_TOL)) return '请先将机械臂移动到 M400 上方'
+        return uavBattery.value ? null : 'M400 电池已取出'
       case 'jawReleaseToUav':
-        if (!carrying.value) return '夹爪上没有电池'
-        if (!overUav()) return '机械臂不在 M400 上方'
-        if (!liftRaised()) return '停机坪还没升起'
-        return uavBattery.value ? 'M400 上已有电池' : null
+        if (!nearPose(ARM_POSES.uav, ARM_SLOT_TOL)) return '请先将机械臂移动到 M400 上方'
+        return carrying.value ? null : '夹爪没有可放下的电池'
       case 'jawUavPower':
-        if (carrying.value) return '夹爪上有电池，无法按键'
-        return overUav() ? null : '机械臂不在 M400 上方'
+        if (carrying.value) return '夹爪携物时不能执行无人机按键动作'
+        return nearPose(ARM_POSES.uav, ARM_SLOT_TOL) ? null : '请先将机械臂移动到 M400 上方'
       case 'jawUavMatch':
-        if (carrying.value) return '夹爪上有电池，无法对频'
-        return overUav() ? null : '机械臂不在 M400 上方'
+        if (carrying.value) return '夹爪携物时不能执行对频动作'
+        return nearPose(ARM_POSES.uav, ARM_SLOT_TOL) ? null : '请先将机械臂移动到 M400 上方'
       case 'center':
         return liftRaised() ? null : '停机坪还没升起'
       case 'Propeller':
         if (!liftRaised()) return '停机坪还没升起'
         return centered.value ? null : '需先执行「执行一次归中」'
       case 'jawRelease':
-        return carrying.value ? '夹爪上仍有电池，先放到仓位' : null
+        return carrying.value ? '夹爪携物时请使用对应的放下命令' : null
       default:
         return null
     }
@@ -628,7 +590,8 @@ export function useArmRobot() {
 
   function reset(): void {
     abort()
-    axes.value = [-120, -100, 300, 20, 0, 0, 0, 0, ARM_JAW.empty]
+    axes.value = [-120, -100, 320, 20, 0, 0, 0, 0]
+    jaw.value = 1
     slots.value = [true, true, true]
     uavBattery.value = true
     carrying.value = null
@@ -642,6 +605,7 @@ export function useArmRobot() {
 
   return {
     axes,
+    jaw,
     slots,
     uavBattery,
     carrying,
@@ -651,10 +615,7 @@ export function useArmRobot() {
     matching,
     pressing,
     coords,
-    timeScale,
     jogScale,
-    move,
-    wait,
     jogStart,
     jogStop,
     jogStopAll,

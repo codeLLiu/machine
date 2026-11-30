@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import AppIcon from '@/components/AppIcon.vue'
-import { appMenu } from '@/router'
+import { appMenu } from '@/router/menu'
 import { useToast } from '@/composables/toast'
 import { useAppStore } from '@/stores/app'
 import { useNestStore } from '@/stores/nest'

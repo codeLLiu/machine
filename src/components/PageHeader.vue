@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import AppIcon from '@/components/AppIcon.vue'
-import { findMenuTrail } from '@/router'
+import { findMenuTrail } from '@/router/menu'
 import { useToast } from '@/composables/toast'
 import { useNestStore } from '@/stores/nest'
 
