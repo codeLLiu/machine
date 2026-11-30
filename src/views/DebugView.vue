@@ -1,658 +1,1975 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import AppConfirm from '@/components/AppConfirm.vue'
 import AppIcon from '@/components/AppIcon.vue'
-import { fetchAxisPosition, fetchPlcErrors, fetchRunStatus, stepDebug } from '@/api/endpoints'
-import type { AxisError, DebugPayload, RunStatus } from '@/api/types'
-import { DOOR_TEXT, LIFT_TEXT } from '@/stores/nest'
+import ArmScene from '@/components/arm/ArmScene.vue'
+import {
+  fetchAxisPositions,
+  fetchInitialPositions,
+  jobDebug,
+  saveInitialPosition,
+  stepDebug,
+} from '@/api/endpoints'
+import type { InitialPositionItem } from '@/api/types'
+import {
+  ARM_AXIS_META,
+  ARM_COMMAND_GROUPS,
+  ARM_JAW,
+  ARM_POSES,
+  buildMarkers,
+  parseCoordName,
+  useArmRobot,
+  type ArmCommand,
+} from '@/composables/armRobot'
 import { useToast } from '@/composables/toast'
+import { useNestStore } from '@/stores/nest'
 
-import statusIcon from '@/assets/images/status_icon.png'
-import batteryIcon from '@/assets/images/battery_icon.png'
-import liftIcon from '@/assets/images/26_lift.png'
-import droneIcon from '@/assets/images/15_drone.png'
-import doorClosedIcon from '@/assets/images/12_door_closed.png'
-import doorOpenIcon from '@/assets/images/11_door_open.png'
-import emergencyIcon from '@/assets/images/14_red_warning_beacon.png'
-import batteryFullIcon from '@/assets/images/02_battery_full.png'
-import batteryEmptyIcon from '@/assets/images/03_battery_empty.png'
+type TabKey = 'step' | 'jog' | 'init' | 'axis'
+type SceneView = 'iso' | 'top' | 'front'
+type ConsoleMode = 'sim' | 'live'
 
-interface StepCommand {
-  cmd: string
-  label: string
-  desc: string
-  precondition?: string
-  icon: string
-}
-
-interface StepGroup {
-  key: string
-  title: string
-  icon: string
-  commands: StepCommand[]
-}
-
-interface DebugLog {
+interface ConsoleLog {
   id: number
-  cmd: string
-  label: string
-  at: number
-  status: 'running' | 'success' | 'fail'
-  message?: string
+  time: string
+  type: 'request' | 'success' | 'error' | 'info'
+  title: string
+  detail: string
 }
 
-type CommandFilter = 'all' | 'precondition'
-type UtilityTab = 'motion' | 'axis' | 'manual' | 'logs'
+const TABS: Array<{ key: TabKey; label: string }> = [
+  { key: 'step', label: '单步调试' },
+  { key: 'jog', label: '点动调试' },
+  { key: 'init', label: '初始坐标' },
+  { key: 'axis', label: '轴坐标' },
+]
 
-interface StatusItem {
-  key: string
-  label: string
-  value: string
-  code: number | undefined
-  tone: string
-  icon: string
-  image?: string
+const VIEWS: Array<{ key: SceneView; label: string }> = [
+  { key: 'iso', label: '总览' },
+  { key: 'top', label: '俯视' },
+  { key: 'front', label: '正视' },
+]
+
+const JOG_KEYS: Record<string, [number, number]> = {
+  ArrowLeft: [0, -1],
+  ArrowRight: [0, 1],
+  ArrowUp: [1, -1],
+  ArrowDown: [1, 1],
+  PageUp: [2, 1],
+  PageDown: [2, -1],
 }
 
-const STEP_GROUPS: StepGroup[] = [
-  {
-    key: 'pad',
-    title: '停机坪',
-    icon: 'arrowUp',
-    commands: [
-      { cmd: 'liftUp', label: '停机坪升起', desc: '将停机坪升起，作为换电流程起始动作', icon: 'arrowUp' },
-      { cmd: 'center', label: '归中', desc: '执行一次归中动作', precondition: '停机坪需停在上方', icon: 'target' },
-      { cmd: 'Propeller', label: '收桨', desc: 'M400 执行一次收桨', precondition: '需等归中结束', icon: 'reset' },
-    ],
-  },
-  {
-    key: 'arm',
-    title: '机械臂移动',
-    icon: 'nodes',
-    commands: [
-      { cmd: 'armToHome', label: '回到 Home 点', desc: '机械臂移动至 Home 点', precondition: '如不在原点，先手动回工作原点', icon: 'landing' },
-      { cmd: 'armHomeToZero', label: 'Home → 工作区原点', desc: '从 Home 点推出至工作区原点', precondition: '机械臂需在 Home 点', icon: 'arrowRight' },
-      { cmd: 'armWorkToZero', label: '工作区 → 原点', desc: '从工作区回到工作区原点', precondition: '机械臂需在工作区', icon: 'arrowDown' },
-      { cmd: 'armToBattery1', label: '电池仓 1', desc: '移动至电池仓 1 号位', precondition: '如不在原点，先手动回工作原点', icon: 'battery' },
-      { cmd: 'armToBattery2', label: '电池仓 2', desc: '移动至电池仓 2 号位', precondition: '如不在原点，先手动回工作原点', icon: 'battery' },
-      { cmd: 'armToBattery3', label: '电池仓 3', desc: '移动至电池仓 3 号位', precondition: '如不在原点，先手动回工作原点', icon: 'battery' },
-      { cmd: 'armToUav', label: 'M400 上方', desc: '移动至 M400 上方', precondition: '如不在原点，先手动回工作原点', icon: 'takeoff' },
-    ],
-  },
-  {
-    key: 'jaw',
-    title: '夹爪取放',
-    icon: 'battery',
-    commands: [
-      { cmd: 'jawGrabFromBattSlot', label: '从电池仓抓取', desc: '夹爪下探抓起电池仓内的电池', precondition: '机械臂需已到电池仓上方', icon: 'battery' },
-      { cmd: 'jawReleaseToBattSlot', label: '放入电池仓', desc: '夹爪下探把电池放入电池仓', precondition: '机械臂需已到电池仓上方', icon: 'battery' },
-      { cmd: 'jawGrabFromUav', label: '抓取 M400 电池', desc: '夹爪下探抓起 M400 的电池', precondition: '机械臂需已到无人机上方', icon: 'battery' },
-      { cmd: 'jawReleaseToUav', label: '放入 M400', desc: '夹爪下探把电池放回 M400', precondition: '机械臂需已到无人机上方', icon: 'battery' },
-      { cmd: 'jawRelease', label: '释放夹爪', desc: '释放夹爪，松开当前夹持物', icon: 'unlock' },
-      { cmd: 'jawFixed', label: '紧闭夹爪', desc: '紧闭夹爪，固定当前夹持物', icon: 'lock' },
-    ],
-  },
-  {
-    key: 'uav',
-    title: '无人机电池',
-    icon: 'power',
-    commands: [
-      { cmd: 'jawUavPower', label: '电池长按 3 秒', desc: '用于 M400 开机 / 关机', precondition: '机械臂需已到无人机上方', icon: 'power' },
-      { cmd: 'jawUavMatch', label: '电池长按 5 秒', desc: '用于 M400 电池对频', precondition: '如不在原点，先手动回工作原点', icon: 'radio' },
-    ],
-  },
-]
-
-const COMMAND_SECTIONS = [
-  { title: '停机坪与机械臂', keys: ['pad', 'arm'] },
-  { title: '夹爪与无人机电池', keys: ['jaw', 'uav'] },
-]
-
+const route = useRoute()
 const toast = useToast()
+const nestStore = useNestStore()
+
+const {
+  axes,
+  slots,
+  uavBattery,
+  carrying,
+  uavOn,
+  centered,
+  folded,
+  matching,
+  pressing,
+  coords,
+  jogScale,
+  applyAxisPositions,
+  setCoords,
+  setCoordValue,
+  resetCoords,
+  jogStart,
+  jogStop,
+  jogStopAll,
+  preconditionError,
+  runCommand,
+} = useArmRobot()
+
+const tab = ref<TabKey>(route.meta.debugTab === 'jog' ? 'jog' : 'step')
+const mode = ref<ConsoleMode>('sim')
+const sceneRef = ref<InstanceType<typeof ArmScene> | null>(null)
+const sceneView = ref<SceneView>('iso')
+
 const busy = ref(false)
-const loadingStatus = ref(false)
-const runStatus = ref<RunStatus | null>(null)
-const plcErrors = ref<AxisError[] | null>(null)
-const axisPosition = ref('')
-const gripHasBattery = ref<boolean | null>(null)
-const statusError = ref('')
-const axisError = ref('')
+const busyCmd = ref('')
+const activeJog = ref<number | null>(null)
+const jogDirection = ref(0)
+const jogMode = ref<'hold' | 'pulse'>('hold')
+const autoPoll = ref(true)
+const loadingAxis = ref(false)
+const loadingInit = ref(false)
 
-const searchText = ref('')
-const commandFilter = ref<CommandFilter>('all')
-const selectedCmd = ref('armToHome')
-const utilityTab = ref<UtilityTab>('motion')
-const batteryPage = ref(0)
+const hoverCommand = ref<ArmCommand | null>(null)
+const selectedGroup = ref('')
+const targetMarker = ref<{ x: number; y: number } | null>(null)
+const pendingCommand = ref<ArmCommand | null>(null)
+const baseline = ref<number[] | null>(null)
+const drafts = ref<Record<string, string>>({})
+const logs = ref<ConsoleLog[]>([])
 
-const pendingStep = ref<StepCommand | null>(null)
-const pendingManual = ref(false)
-const manualCmd = ref('')
-const manualData = ref('{}')
-const logs = ref<DebugLog[]>([])
 let logSeed = 0
-let loadSequence = 0
+let pollTimer = 0
+let pollInFlight = false
+let jogChain: Promise<void> = Promise.resolve()
 
-const workStatusMap: Record<number, string> = { 0: '空闲', 1: '运行中', 2: '故障' }
-const axisErrorFields = ['axisPowerErr', 'axisStatusErr', 'servoErrorErr', 'servoAxisErr'] as const
-const totalCommands = computed(() => STEP_GROUPS.reduce((total, group) => total + group.commands.length, 0))
+/* ---------------- 计算属性 ---------------- */
 
-const statusItems = computed<StatusItem[]>(() => [
-  { key: 'workStatus', label: '工作状态', value: runStatus.value ? (workStatusMap[runStatus.value.workStatus] ?? '未知') : '—', code: runStatus.value?.workStatus, tone: runStatus.value?.workStatus === 2 ? 'danger' : runStatus.value?.workStatus === 1 ? 'primary' : 'success', icon: 'overview' },
-  { key: 'lift', label: '停机坪', value: runStatus.value ? (LIFT_TEXT[runStatus.value.lift] ?? '未知') : '—', code: runStatus.value?.lift, tone: runStatus.value?.lift === 20 ? 'success' : 'primary', icon: 'arrowUp', image: liftIcon },
-  { key: 'haveUav', label: '无人机在舱', value: runStatus.value ? (runStatus.value.haveUav ? '有' : '无') : '—', code: runStatus.value?.haveUav, tone: runStatus.value?.haveUav ? 'success' : 'muted', icon: 'takeoff', image: droneIcon },
-  { key: 'door', label: '舱门', value: runStatus.value ? (DOOR_TEXT[runStatus.value.door] ?? '未知') : '—', code: runStatus.value?.door, tone: runStatus.value?.door === 50 ? 'danger' : runStatus.value?.door === 20 ? 'success' : 'warning', icon: 'lock', image: runStatus.value?.door === 10 ? doorOpenIcon : doorClosedIcon },
-  { key: 'emgStop', label: '急停', value: runStatus.value ? (runStatus.value.emgStop ? '已触发' : '未触发') : '—', code: runStatus.value?.emgStop, tone: runStatus.value?.emgStop ? 'danger' : 'success', icon: 'alert', image: emergencyIcon },
-])
+const modeText = computed(() => (mode.value === 'live' ? '实机接口' : '本地仿真'))
 
-const faultAxes = computed(() => (plcErrors.value ?? []).filter((axis) =>
-  axisErrorFields.some((field) => axis[field] && axis[field] !== '0'),
-))
-const axisFaultCount = computed(() => faultAxes.value.length)
-const batterySlots = computed(() => [...(runStatus.value?.battery ?? [])].sort((a, b) => a.num - b.num))
-const batteryPages = computed(() => {
-  const pages = []
-  for (let index = 0; index < batterySlots.value.length; index += 6) {
-    pages.push(batterySlots.value.slice(index, index + 6))
-  }
-  return pages
+const gripText = computed(() => {
+  if (carrying.value) return '夹持电池'
+  return axes.value[8] > 30 ? '张开' : '闭合'
 })
 
-function formatTime(at: string | number): string {
-  if (at === '') return '--:--:--'
-  const text = String(at).trim()
-  const numeric = Number(text)
-  const timestamp = /^\d+$/.test(text) ? (numeric < 1e11 ? numeric * 1000 : numeric) : Date.parse(text.replace(/-/g, '/'))
-  if (!Number.isFinite(timestamp)) return text
-  return new Date(timestamp).toLocaleTimeString('zh-CN', { hour12: false })
-}
+const liftText = computed(() => {
+  const value = axes.value[3]
+  if (value >= 390) return '已升起'
+  if (value <= 40) return '已降落'
+  return '升降中'
+})
 
-function findBooleanKey(source: unknown, key: string): boolean | null {
-  if (!source || typeof source !== 'object') return null
-  const record = source as Record<string, unknown>
-  if (key in record) {
-    const value = record[key]
-    if (typeof value === 'boolean') return value
-    if (value === 1 || value === '1' || value === 'true') return true
-    if (value === 0 || value === '0' || value === 'false') return false
-  }
-  for (const value of Object.values(record)) {
-    if (value && typeof value === 'object') {
-      const result = findBooleanKey(value, key)
-      if (result !== null) return result
-    }
-  }
-  return null
-}
+const markers = computed(() => buildMarkers(coords.value, selectedGroup.value))
 
-function filterCommands(group: StepGroup): StepCommand[] {
-  const keyword = searchText.value.trim().toLowerCase()
-  return group.commands.filter((command) =>
-    (commandFilter.value === 'all' || command.precondition)
-    && (!keyword || `${command.cmd} ${command.label} ${command.desc} ${command.precondition ?? ''}`.toLowerCase().includes(keyword)),
-  )
-}
-
-const filteredGroups = computed(() => STEP_GROUPS.map((group) => ({ ...group, commands: filterCommands(group) })))
-const filteredCount = computed(() => filteredGroups.value.reduce((total, group) => total + group.commands.length, 0))
-const searching = computed(() => Boolean(searchText.value.trim()) || commandFilter.value !== 'all')
-const selectedCommand = computed(() => STEP_GROUPS.flatMap((group) => group.commands).find((command) => command.cmd === selectedCmd.value))
-
-function selectCommand(command: StepCommand): void {
-  selectedCmd.value = command.cmd
-}
-
-watch([searchText, commandFilter], () => {
-  const command = filteredGroups.value.flatMap((group) => group.commands)[0]
-  selectedCmd.value = command?.cmd ?? ''
+const hoverTip = computed(() => {
+  const command = hoverCommand.value
+  if (!command) return '点击动作按钮下发指令；仿真模式会先在本地校验前提条件。'
+  const reason = simBlocked(command.cmd)
+  return reason ? `${command.tip} 当前不满足：${reason}` : command.tip
 })
 
 const pendingDetail = computed(() => {
-  const command = pendingStep.value
-  if (pendingManual.value) return '自定义命令会直接提交到 /api/stepDebug，请核对命令与参数。'
-  if (command?.cmd === 'jawUavPower') return '该动作会对 M400 电池按键长按 3 秒，可能导致无人机开 / 关机。'
-  if (command?.cmd === 'jawUavMatch') return '该动作会对 M400 电池按键长按 5 秒，用于电池对频。'
-  return '该指令会直接影响机构动作，请先核对现场安全状态。'
+  const command = pendingCommand.value
+  if (!command) return ''
+  return `${command.tip} 指令会直接驱动机构，请确认作业区无人、夹爪与电池状态安全。`
 })
 
-const pendingMessage = computed(() => {
-  if (pendingStep.value) {
-    const precondition = pendingStep.value.precondition ? `前提：${pendingStep.value.precondition}。` : ''
-    return `${pendingStep.value.desc}。${precondition}`
-  }
-  return '将提交自定义命令到 /api/stepDebug。'
+const statusChips = computed(() => {
+  const status = nestStore.runStatus
+  return [
+    {
+      label: '工作状态',
+      value: status ? (status.workStatus === 1 ? '运行中' : status.workStatus === 2 ? '故障' : '空闲') : '—',
+      tone: status?.workStatus === 2 ? 'danger' : '',
+    },
+    { label: '停机坪', value: status ? nestStore.liftText : '—', tone: '' },
+    { label: '舱门', value: status ? nestStore.doorText : '—', tone: status?.door === 50 ? 'danger' : '' },
+    { label: '急停', value: status ? (status.emgStop ? '已触发' : '正常') : '—', tone: status?.emgStop ? 'danger' : 'ok' },
+  ]
 })
 
-function appendLog(command: string, label: string, status: DebugLog['status'], message?: string): void {
-  logs.value.unshift({ id: ++logSeed, cmd: command, label, at: Date.now(), status, message })
+const componentChips = computed(() => {
+  const chips = [{ label: `夹爪：${gripText.value}`, on: Boolean(carrying.value) }]
+  slots.value.forEach((has, index) => {
+    chips.push({ label: `电池仓${index + 1}：${has ? '有电池' : '空'}`, on: has })
+  })
+  chips.push({ label: `M400 电池：${uavBattery.value ? '有' : '无'}`, on: uavBattery.value })
+  chips.push({ label: `M400 ${uavOn.value ? '开机' : '关机'}`, on: uavOn.value })
+  chips.push({ label: `已归中：${centered.value ? '是' : '否'}`, on: centered.value })
+  chips.push({ label: `已收桨：${folded.value ? '是' : '否'}`, on: folded.value })
+  chips.push({ label: `停机坪：${liftText.value}`, on: axes.value[3] >= 390 })
+  return chips
+})
+
+/* ---------------- 日志 ---------------- */
+
+function pushLog(type: ConsoleLog['type'], title: string, detail = ''): void {
+  logs.value.unshift({
+    id: (logSeed += 1),
+    time: new Date().toLocaleTimeString('zh-CN', { hour12: false }),
+    type,
+    title,
+    detail,
+  })
   if (logs.value.length > 60) logs.value.pop()
 }
 
-async function loadStatus(): Promise<void> {
-  const sequence = ++loadSequence
-  loadingStatus.value = true
-  statusError.value = ''
-  axisError.value = ''
-  const [statusResult, axisResult, plcResult] = await Promise.allSettled([fetchRunStatus(), fetchAxisPosition(), fetchPlcErrors()])
-  if (sequence !== loadSequence) return
-
-  if (statusResult.status === 'fulfilled') {
-    runStatus.value = statusResult.value
-  } else {
-    runStatus.value = null
-    statusError.value = statusResult.reason instanceof Error ? statusResult.reason.message : '请检查设备连接'
-  }
-  if (axisResult.status === 'fulfilled') {
-    const payload = axisResult.value
-    axisPosition.value = JSON.stringify(payload, null, 2) ?? ''
-    gripHasBattery.value = findBooleanKey(payload, 'isGripHaveBattery')
-  } else {
-    axisPosition.value = ''
-    gripHasBattery.value = null
-    axisError.value = axisResult.reason instanceof Error ? axisResult.reason.message : '轴坐标暂不可读取'
-  }
-  if (plcResult.status === 'fulfilled') {
-    plcErrors.value = plcResult.value
-  } else {
-    plcErrors.value = null
-    if (!statusError.value) statusError.value = '轴错误状态读取失败，请刷新后重试'
-  }
-  if (statusResult.status === 'rejected') toast.apiError('读取状态失败', statusResult.reason, statusError.value)
-  else if (axisResult.status === 'rejected' || plcResult.status === 'rejected') toast.warning('部分状态读取失败', '请核对轴坐标与轴错误状态')
-  loadingStatus.value = false
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms))
 }
 
-function askStep(command: StepCommand): void {
-  selectedCmd.value = command.cmd
-  pendingStep.value = command
-}
+/* ---------------- 模式 / 数据同步 ---------------- */
 
-function askManual(): void {
-  if (!manualCmd.value.trim()) {
-    toast.warning('请填写自定义命令')
+async function switchMode(next: ConsoleMode): Promise<void> {
+  if (busy.value || activeJog.value !== null) {
+    toast.warning('动作执行中，暂不能切换数据源')
     return
   }
-  try {
-    const data: unknown = JSON.parse(manualData.value)
-    if (!data || typeof data !== 'object' || Array.isArray(data)) {
-      toast.warning('data 必须是 JSON 对象，例如 {}')
-      return
-    }
-    pendingManual.value = true
-  } catch {
-    toast.warning('data 不是有效的 JSON')
+  if (mode.value === next) return
+  mode.value = next
+  pushLog(
+    'info',
+    next === 'live' ? '切换到实机模式' : '切换到本地仿真',
+    next === 'live' ? '3D 由 /api/getAxisPosition 轮询驱动' : '使用本地动画，不访问设备',
+  )
+  if (next === 'live') {
+    await Promise.all([readAxis(true), loadInitial(true)])
+    startPolling()
+  } else {
+    stopPolling()
+    resetCoords()
   }
+}
+
+async function readAxis(notify = false): Promise<boolean> {
+  if (mode.value === 'sim') {
+    if (notify) toast.info('仿真模式：坐标由本地动画生成')
+    return true
+  }
+  if (notify) loadingAxis.value = true
+  try {
+    const list = await fetchAxisPositions()
+    if (!list.length) throw new Error('接口未返回轴坐标')
+    applyAxisPositions(list)
+    if (notify) {
+      toast.success('轴坐标已刷新', `共 ${list.length} 个轴`)
+      pushLog('success', '轴坐标读取完成', `共 ${list.length} 个轴`)
+    }
+    return true
+  } catch (error) {
+    if (notify) {
+      const message = error instanceof Error ? error.message : '读取失败'
+      toast.apiError('轴坐标读取失败', error, message)
+      pushLog('error', '轴坐标读取失败', message)
+    }
+    return false
+  } finally {
+    if (notify) loadingAxis.value = false
+  }
+}
+
+async function loadInitial(notify = false): Promise<void> {
+  if (mode.value === 'sim') {
+    resetCoords()
+    if (notify) toast.info('已恢复仿真初始坐标')
+    return
+  }
+  loadingInit.value = true
+  try {
+    const list = await fetchInitialPositions()
+    if (!list.length) throw new Error('接口未返回初始坐标')
+    setCoords(list)
+    if (notify) {
+      toast.success('初始坐标已读取', `共 ${list.length} 项`)
+      pushLog('success', '初始坐标读取完成', `共 ${list.length} 项`)
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : '读取失败'
+    toast.apiError('初始坐标读取失败', error, message)
+    pushLog('error', '初始坐标读取失败', message)
+  } finally {
+    loadingInit.value = false
+  }
+}
+
+async function refreshAll(): Promise<void> {
+  if (mode.value === 'live') {
+    await Promise.all([readAxis(true), loadInitial(true)])
+    return
+  }
+  resetCoords()
+  toast.info('仿真数据已重置')
+  pushLog('info', '重置仿真数据', '轴坐标 / 初始坐标 / 夹爪与电池')
+}
+
+function startPolling(): void {
+  if (pollTimer || mode.value !== 'live') return
+  pollTimer = window.setInterval(() => void pollAxis(), 700)
+}
+
+function stopPolling(): void {
+  if (pollTimer) window.clearInterval(pollTimer)
+  pollTimer = 0
+}
+
+async function pollAxis(): Promise<void> {
+  if (pollInFlight || !autoPoll.value || mode.value !== 'live') return
+  pollInFlight = true
+  try {
+    const list = await fetchAxisPositions()
+    if (list.length) applyAxisPositions(list)
+  } catch {
+    /* 轮询失败静默，避免连续弹窗 */
+  } finally {
+    pollInFlight = false
+  }
+}
+
+/* ---------------- 单步调试 ---------------- */
+
+function simBlocked(cmd: string): string {
+  if (mode.value !== 'sim') return ''
+  return preconditionError(cmd) ?? ''
+}
+
+function commandTarget(cmd: string): { x: number; y: number } | null {
+  switch (cmd) {
+    case 'armToHome':
+      return { x: ARM_POSES.home.x, y: ARM_POSES.home.y }
+    case 'armHomeToZero':
+    case 'armWorkToZero':
+      return { x: ARM_POSES.zero.x, y: ARM_POSES.zero.y }
+    case 'armToBattery1':
+      return { ...ARM_POSES.slots[0] }
+    case 'armToBattery2':
+      return { ...ARM_POSES.slots[1] }
+    case 'armToBattery3':
+      return { ...ARM_POSES.slots[2] }
+    case 'armToUav':
+      return { x: ARM_POSES.uav.x, y: ARM_POSES.uav.y }
+    default:
+      return null
+  }
+}
+
+function requestCommand(command: ArmCommand): void {
+  if (busy.value) {
+    toast.warning('指令执行中', busyCmd.value)
+    return
+  }
+  releaseJog()
+  if (mode.value === 'live') {
+    pendingCommand.value = command
+    return
+  }
+  void executeStep(command)
+}
+
+function confirmPending(): void {
+  const command = pendingCommand.value
+  if (command) void executeStep(command)
 }
 
 function closePending(): void {
-  pendingStep.value = null
-  pendingManual.value = false
+  pendingCommand.value = null
 }
 
-async function confirmRun(): Promise<void> {
-  const stepCommand = pendingStep.value
-  const isManual = pendingManual.value
-  closePending()
+function applyLiveIntent(cmd: string): void {
+  if (cmd === 'jawGrabFromBattSlot' || cmd === 'jawGrabFromUav' || cmd === 'jawFixed') {
+    axes.value[8] = ARM_JAW.battery
+    return
+  }
+  if (cmd.startsWith('jawRelease') || cmd === 'jawRelease') {
+    axes.value[8] = ARM_JAW.open
+  }
+}
+
+async function waitForMotion(cmd: string): Promise<void> {
+  const moving = /^arm|liftUp|center|Propeller/.test(cmd)
+  if (!moving) {
+    await sleep(600)
+    return
+  }
+  await sleep(350)
+  let last = ''
+  let moved = false
+  let stable = 0
+  let failures = 0
+  const start = performance.now()
+  while (performance.now() - start < 9000) {
+    if (await readAxis(false)) {
+      failures = 0
+      const signature = axes.value.slice(0, 8).map((value) => Math.round(value)).join(',')
+      if (signature !== last) {
+        last = signature
+        moved = true
+        stable = 0
+      } else if (moved) {
+        stable += 1
+        if (stable >= 3) break
+      }
+    } else {
+      failures += 1
+      if (failures >= 2) break
+    }
+    await sleep(400)
+  }
+}
+
+async function executeStep(command: ArmCommand): Promise<void> {
+  pendingCommand.value = null
   busy.value = true
+  busyCmd.value = command.cmd
+  targetMarker.value = commandTarget(command.cmd)
+  pushLog(
+    'request',
+    `执行单步 · ${command.label}`,
+    mode.value === 'live' ? `POST /api/stepDebug { cmd: "${command.cmd}" }` : `仿真执行 ${command.cmd}`,
+  )
 
   try {
-    if (stepCommand) {
-      const payload: DebugPayload = { cmd: stepCommand.cmd, data: {} }
-      appendLog(payload.cmd, stepCommand.label, 'running')
-      const response = await stepDebug(payload)
-      appendLog(payload.cmd, stepCommand.label, 'success', response.msg || '指令已下发')
-      toast.success(`${stepCommand.label} 已下发`, response.msg || payload.cmd)
-    } else if (isManual) {
-      const payload: DebugPayload = { cmd: manualCmd.value.trim(), data: JSON.parse(manualData.value) as Record<string, unknown> }
-      appendLog(payload.cmd, payload.cmd, 'running')
-      const response = await stepDebug(payload)
-      appendLog(payload.cmd, payload.cmd, 'success', response.msg || '指令已下发')
-      toast.success('自定义命令已下发', response.msg || payload.cmd)
+    if (mode.value === 'sim') {
+      await runCommand(command.cmd)
+    } else {
+      await stepDebug({ cmd: command.cmd, data: {} })
+      applyLiveIntent(command.cmd)
+      await waitForMotion(command.cmd)
     }
+    pushLog('success', `${command.label} 完成`, command.cmd)
+    toast.success('动作完成', command.label)
   } catch (error) {
-    const message = error instanceof Error ? error.message : '请检查设备连接'
-    if (stepCommand) appendLog(stepCommand.cmd, stepCommand.label, 'fail', message)
-    else if (isManual) appendLog(manualCmd.value.trim(), manualCmd.value.trim(), 'fail', message)
-    toast.apiError('调试请求失败', error, message)
+    const message = error instanceof Error ? error.message : '执行失败'
+    pushLog('error', `${command.label} 失败`, message)
+    toast.apiError('单步执行失败', error, message)
+  } finally {
+    busy.value = false
+    busyCmd.value = ''
+    window.setTimeout(() => {
+      if (!busy.value) targetMarker.value = null
+    }, 800)
+  }
+}
+
+/* ---------------- 点动调试 ---------------- */
+
+function queueJog(num: number, enable: boolean, direction: number): void {
+  jogChain = jogChain
+    .catch(() => undefined)
+    .then(async () => {
+      try {
+        await jobDebug({ num, enable, direction })
+        if (!enable) pushLog('success', `点动停止 · ${ARM_AXIS_META[num].name}`, `num: ${num} · direction: ${direction}`)
+      } catch (error) {
+        const message = error instanceof Error ? error.message : '点动指令失败'
+        pushLog('error', `点动${enable ? '启动' : '停止'}失败`, message)
+        toast.apiError('点动指令失败', error, message)
+      }
+    })
+}
+
+function jogDown(num: number, direction: number): void {
+  if (busy.value) {
+    toast.warning('单步指令执行中，无法点动')
+    return
+  }
+  if (activeJog.value !== null) return
+  activeJog.value = num
+  jogDirection.value = direction
+  if (mode.value === 'sim') {
+    jogStart(num, direction)
+  } else {
+    queueJog(num, true, direction)
+    startPolling()
+    pushLog('request', `点动启动 · ${ARM_AXIS_META[num].name}`, `num: ${num} · direction: ${direction}`)
+  }
+  if (jogMode.value === 'pulse') window.setTimeout(() => jogUp(num), 300)
+}
+
+function jogUp(num: number): void {
+  if (activeJog.value !== num) return
+  const direction = jogDirection.value
+  activeJog.value = null
+  if (mode.value === 'sim') jogStop(num)
+  else queueJog(num, false, direction)
+}
+
+function releaseJog(): void {
+  const num = activeJog.value
+  if (num === null) return
+  jogUp(num)
+}
+
+function stopAllJog(): void {
+  releaseJog()
+  jogStopAll()
+  if (mode.value === 'live') {
+    for (const meta of ARM_AXIS_META) queueJog(meta.num, false, 0)
+  } else {
+    pushLog('info', '停止全部点动', '本地仿真已停止')
+  }
+}
+
+function onJogPointerDown(event: PointerEvent, num: number, direction: number): void {
+  if (event.button !== 0) return
+  event.preventDefault()
+  const target = event.currentTarget as HTMLElement | null
+  try {
+    target?.setPointerCapture(event.pointerId)
+  } catch {
+    /* 部分浏览器不支持，忽略 */
+  }
+  jogDown(num, direction)
+}
+
+/* ---------------- 键盘与窗口事件 ---------------- */
+
+function onKeyDown(event: KeyboardEvent): void {
+  if (event.key === 'Escape') {
+    if (activeJog.value !== null) stopAllJog()
+    return
+  }
+  if (tab.value !== 'jog' || event.repeat) return
+  const key = JOG_KEYS[event.key]
+  if (!key) return
+  const target = event.target as HTMLElement | null
+  if (target && /^(INPUT|SELECT|TEXTAREA)$/.test(target.tagName)) return
+  event.preventDefault()
+  jogDown(key[0], key[1])
+}
+
+function onKeyUp(event: KeyboardEvent): void {
+  const key = JOG_KEYS[event.key]
+  if (!key) return
+  jogUp(key[0])
+}
+
+function onVisibilityChange(): void {
+  if (document.hidden) releaseJog()
+}
+
+function switchView(view: SceneView): void {
+  sceneView.value = view
+  sceneRef.value?.setView(view)
+}
+
+/* ---------------- 初始坐标 ---------------- */
+
+function axisIndexForName(name: string): number {
+  const matched = name.match(/机械臂([XYZ])轴/)
+  if (matched) return 'XYZ'.indexOf(matched[1])
+  if (/升降平台/.test(name)) return 3
+  const center = name.match(/(归中|收桨)([XY])轴/)
+  if (center) return (center[1] === '归中' ? 4 : 6) + 'XY'.indexOf(center[2])
+  return -1
+}
+
+function groupOf(name: string): string {
+  return parseCoordName(name)?.group ?? ''
+}
+
+function toggleGroup(name: string): void {
+  if (!name) return
+  selectedGroup.value = selectedGroup.value === name ? '' : name
+}
+
+function useCurrent(coord: InitialPositionItem): void {
+  const index = axisIndexForName(coord.name)
+  if (index < 0) return
+  drafts.value[coord.id] = String(Math.round(axes.value[index]))
+}
+
+function resetDraft(coord: InitialPositionItem): void {
+  drafts.value[coord.id] = coord.defaultPosition
+}
+
+async function writeCoord(coord: InitialPositionItem): Promise<void> {
+  const value = (drafts.value[coord.id] ?? '').trim()
+  if (!value || !Number.isFinite(Number(value))) {
+    toast.warning('请输入有效坐标')
+    return
+  }
+  if (mode.value === 'sim') {
+    setCoordValue(coord.id, value)
+    toast.success('已写入仿真坐标', `${coord.name} = ${value}`)
+    pushLog('success', '写入初始坐标（仿真）', `${coord.name} = ${value}`)
+    return
+  }
+  busy.value = true
+  try {
+    await saveInitialPosition(coord.id, value)
+    setCoordValue(coord.id, value)
+    toast.success('初始坐标已写入', `${coord.name} = ${value}`)
+    pushLog('success', '写入初始坐标', `${coord.name} = ${value}`)
+  } catch (error) {
+    const message = error instanceof Error ? error.message : '写入失败'
+    toast.apiError('写入初始坐标失败', error, message)
+    pushLog('error', '写入初始坐标失败', message)
   } finally {
     busy.value = false
   }
 }
 
-function formatLogTime(at: number): string {
-  return new Date(at).toLocaleTimeString('zh-CN', { hour12: false })
+/* ---------------- 轴坐标 ---------------- */
+
+function axisPercent(num: number): number {
+  const meta = ARM_AXIS_META[num]
+  const ratio = ((axes.value[num] - meta.min) / (meta.max - meta.min)) * 100
+  return Math.max(0, Math.min(100, Math.round(ratio)))
 }
 
-function axisErrors(axis: AxisError): string {
-  return axisErrorFields.filter((field) => axis[field] && axis[field] !== '0')
-    .map((field) => `${field}: ${axis[field]}`).join(' · ')
+function deltaOf(num: number): number | null {
+  if (!baseline.value) return null
+  return Math.round(axes.value[num] - baseline.value[num])
 }
 
-watch(batteryPages, () => {
-  batteryPage.value = Math.min(batteryPage.value, Math.max(batteryPages.value.length - 1, 0))
+function deltaText(num: number): string {
+  const value = deltaOf(num)
+  if (value === null) return '—'
+  return `${value > 0 ? '+' : ''}${value}`
+}
+
+function recordBaseline(): void {
+  baseline.value = axes.value.slice(0, 8)
+  toast.success('已记录作业前基准', '再次获取坐标即可查看 Δ')
+}
+
+/* ---------------- 生命周期 ---------------- */
+
+watch(
+  () => route.meta.debugTab,
+  (value) => {
+    if (value === 'step' || value === 'jog') tab.value = value
+  },
+)
+
+watch(tab, (next, previous) => {
+  if (previous === 'jog' && next !== 'jog') releaseJog()
+  if (next === 'jog' && mode.value === 'live') startPolling()
 })
 
+watch(mode, (next) => {
+  if (next === 'sim') stopPolling()
+})
+
+watch(
+  coords,
+  (list) => {
+    const next: Record<string, string> = {}
+    for (const item of list) next[item.id] = item.realPosition
+    drafts.value = next
+  },
+  { immediate: true, deep: true },
+)
+
 onMounted(() => {
-  void loadStatus()
+  window.addEventListener('keydown', onKeyDown)
+  window.addEventListener('keyup', onKeyUp)
+  window.addEventListener('blur', releaseJog)
+  window.addEventListener('pointerup', releaseJog)
+  document.addEventListener('visibilitychange', onVisibilityChange)
+  pushLog('info', '调试台就绪', '默认本地仿真；切换实机模式后由设备坐标驱动 3D')
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKeyDown)
+  window.removeEventListener('keyup', onKeyUp)
+  window.removeEventListener('blur', releaseJog)
+  window.removeEventListener('pointerup', releaseJog)
+  document.removeEventListener('visibilitychange', onVisibilityChange)
+  releaseJog()
+  stopPolling()
 })
 </script>
 
 <template>
-  <div class="debug-page">
-    <div class="debug-layout">
-      <section class="debug-panel safety-panel">
-        <header class="debug-panel__head">
-          <div class="panel-heading">
-            <img :src="statusIcon" alt="" />
-            <div><h2>执行前状态</h2><p>动作下发前确认设备处于安全状态</p></div>
-          </div>
-          <button class="refresh-button" type="button" :disabled="loadingStatus" @click="loadStatus">
-            <AppIcon name="refresh" :size="12" :class="{ spin: loadingStatus }" />{{ loadingStatus ? '读取中' : '刷新' }}
-          </button>
-        </header>
-        <div class="status-grid">
-          <article v-for="item in statusItems" :key="item.key" class="status-item">
-            <span v-if="item.image" class="status-item__visual"><img :src="item.image" alt="" /></span>
-            <span v-else class="status-item__icon"><AppIcon :name="item.icon" :size="19" /></span>
-            <div><span>{{ item.label }}</span><strong :class="`tone-${item.tone}`"><i />{{ item.value }}</strong><code>{{ item.key }} · {{ item.code ?? '—' }}</code></div>
-          </article>
-        </div>
-        <div class="safety-footer">
-          <span v-if="runStatus" class="health-chip" :class="{ 'is-danger': runStatus.emgStop === 1 || runStatus.door === 50 }">
-            <AppIcon :name="runStatus.emgStop === 1 || runStatus.door === 50 ? 'alert' : 'check'" :size="12" />
-            {{ runStatus.emgStop === 1 || runStatus.door === 50 ? '存在安全风险' : '安全状态已读取' }}
-          </span>
-          <span v-else class="health-chip is-muted"><AppIcon name="signalOff" :size="12" />等待设备状态</span>
-          <button class="axis-health" :class="{ 'is-danger': axisFaultCount > 0, 'is-muted': plcErrors === null }" type="button" title="查看轴错误详情" @click="utilityTab = 'axis'">
-            <AppIcon :name="axisFaultCount ? 'alert' : 'shield'" :size="13" />轴错误 {{ plcErrors === null ? '—' : `${axisFaultCount} / ${plcErrors.length}` }}<AppIcon name="chevronRight" :size="12" />
-          </button>
-          <span class="last-action" :title="runStatus?.lastAction">最后操作 <strong>{{ runStatus?.lastAction || '—' }}</strong><time>{{ formatTime(runStatus?.lastActionTime ?? '') }}</time></span>
-        </div>
-        <p v-if="statusError" class="inline-error"><AppIcon name="alert" :size="12" />{{ statusError }}</p>
-        <div v-if="busy" class="busy-line"><AppIcon name="refresh" :size="12" class="spin" />指令执行中，其他命令已暂时锁定</div>
-      </section>
+  <div class="arm-console">
+    <section class="stage">
+      <ArmScene
+        ref="sceneRef"
+        :axes="axes"
+        :slots="slots"
+        :uav-battery="uavBattery"
+        :carrying="carrying"
+        :uav-on="uavOn"
+        :matching="matching"
+        :pressing="pressing"
+        :markers="markers"
+        :target="targetMarker"
+      />
 
-      <section class="debug-panel command-panel">
-        <header class="debug-panel__head command-head">
-          <div class="panel-heading">
-            <span class="hex-icon" aria-hidden="true"><AppIcon name="terminal" :size="15" /></span>
-            <div><h2>命令执行台</h2><p><code>POST /api/stepDebug</code> · data 固定为 {}</p></div>
+      <div class="stage__hud">
+        <span class="hud-mode" :class="{ 'is-live': mode === 'live' }">{{ modeText }}</span>
+        <span class="hud-item">X <b>{{ Math.round(axes[0]) }}</b></span>
+        <span class="hud-item">Y <b>{{ Math.round(axes[1]) }}</b></span>
+        <span class="hud-item">Z <b>{{ Math.round(axes[2]) }}</b></span>
+        <span class="hud-item">夹爪 <b>{{ gripText }}</b></span>
+        <span v-if="busy" class="hud-busy">执行中 · {{ busyCmd }}</span>
+      </div>
+
+      <div class="stage__views">
+        <button
+          v-for="view in VIEWS"
+          :key="view.key"
+          type="button"
+          :class="{ 'is-active': sceneView === view.key }"
+          @click="switchView(view.key)"
+        >
+          {{ view.label }}
+        </button>
+      </div>
+
+      <div class="stage__hint">拖拽旋转 · 滚轮缩放</div>
+    </section>
+
+    <aside class="console">
+      <header class="console__head">
+        <div class="console__brand">
+          <span class="console__mark" aria-hidden="true" />
+          <div>
+            <span class="console__eyebrow">Arm Motion Console</span>
+            <h2>夹爪调试台</h2>
           </div>
-          <span class="count-chip">{{ searching ? `${filteredCount} / ` : '' }}{{ totalCommands }} 条 cmd</span>
-        </header>
-        <div class="command-toolbar">
-          <label class="command-search"><AppIcon name="search" :size="14" /><input v-model="searchText" type="search" placeholder="搜索名称或 cmd" aria-label="搜索命令" /><button v-if="searchText" type="button" aria-label="清空搜索" @click="searchText = ''"><AppIcon name="close" :size="12" /></button></label>
-          <div class="filter-tabs" aria-label="命令筛选">
-            <button type="button" :class="{ 'is-active': commandFilter === 'all' }" @click="commandFilter = 'all'">全部</button>
-            <button type="button" :class="{ 'is-active': commandFilter === 'precondition' }" @click="commandFilter = 'precondition'">有前提</button>
-          </div>
-          <span class="command-tip"><AppIcon name="shield" :size="12" />执行前二次确认</span>
         </div>
-        <div class="command-groups">
-          <div v-if="!searching" class="command-sections">
-            <section v-for="(section, sectionIndex) in COMMAND_SECTIONS" :key="section.title" class="command-section">
-              <header class="section-heading"><span>{{ section.title }}</span><span>{{ section.keys.reduce((total, key) => total + (STEP_GROUPS.find((group) => group.key === key)?.commands.length ?? 0), 0) }} 项</span></header>
-              <div v-for="key in section.keys" :key="key" class="command-group">
-                <div v-if="sectionIndex === 0" class="command-group__label"><AppIcon :name="STEP_GROUPS.find((group) => group.key === key)?.icon ?? 'terminal'" :size="12" />{{ STEP_GROUPS.find((group) => group.key === key)?.title }}</div>
-                <div class="command-grid">
-                  <button v-for="command in STEP_GROUPS.find((group) => group.key === key)?.commands" :key="command.cmd" class="command-card" :class="{ 'is-selected': selectedCmd === command.cmd }" type="button" :disabled="busy" :title="`${command.desc}${command.precondition ? `；前提：${command.precondition}` : ''}`" @click="selectCommand(command)" @dblclick="askStep(command)">
-                    <span class="command-card__icon"><AppIcon :name="command.icon" :size="14" /></span>
-                    <span class="command-card__copy"><strong>{{ command.label }}</strong><code>{{ command.cmd }}</code></span>
-                    <span v-if="command.precondition" class="precondition-tag">前提</span><AppIcon class="command-card__arrow" name="chevronRight" :size="12" />
+        <div class="console__tools">
+          <button
+            class="mode-toggle"
+            type="button"
+            :class="{ 'is-live': mode === 'live' }"
+            @click="switchMode(mode === 'live' ? 'sim' : 'live')"
+          >
+            <span class="mode-dot" />{{ modeText }}
+          </button>
+          <button
+            class="icon-button"
+            type="button"
+            title="读取设备数据"
+            :disabled="loadingAxis || loadingInit"
+            @click="refreshAll"
+          >
+            <AppIcon name="refresh" :size="13" :class="{ spin: loadingAxis || loadingInit }" />
+          </button>
+        </div>
+      </header>
+
+      <div class="console__status">
+        <span v-for="chip in statusChips" :key="chip.label" class="status-chip" :class="chip.tone">
+          <i />{{ chip.label }}<b>{{ chip.value }}</b>
+        </span>
+      </div>
+
+      <nav class="console__tabs">
+        <button
+          v-for="item in TABS"
+          :key="item.key"
+          type="button"
+          :class="{ 'is-active': tab === item.key }"
+          @click="tab = item.key"
+        >
+          {{ item.label }}
+        </button>
+      </nav>
+
+      <div class="console__body">
+        <div v-show="tab === 'step'" class="pane">
+          <div class="hint-strip">
+            <b>{{ hoverCommand?.cmd || 'stepDebug' }}</b>
+            <span>{{ hoverTip }}</span>
+          </div>
+
+          <section v-for="group in ARM_COMMAND_GROUPS" :key="group.key" class="step-group">
+            <header class="group-head">
+              <span>{{ group.title }}</span>
+              <small>{{ group.desc }}</small>
+            </header>
+            <div class="step-grid">
+              <button
+                v-for="item in group.items"
+                :key="item.cmd"
+                type="button"
+                class="step-btn"
+                :class="{ 'is-busy': busyCmd === item.cmd, 'is-blocked': simBlocked(item.cmd) }"
+                :disabled="busy"
+                :title="simBlocked(item.cmd) || item.tip"
+                @mouseenter="hoverCommand = item"
+                @mouseleave="hoverCommand = null"
+                @focus="hoverCommand = item"
+                @click="requestCommand(item)"
+              >
+                <span class="step-icon">{{ item.icon }}</span>
+                <span class="step-copy">
+                  <b>{{ item.label }}</b>
+                  <small>{{ item.cmd }}</small>
+                </span>
+              </button>
+            </div>
+          </section>
+
+          <p class="micro-note">
+            虚线按钮 = 仿真模式下当前不满足前提条件（悬停可看原因）；实机模式以设备返回为准。
+          </p>
+        </div>
+
+        <div v-show="tab === 'jog'" class="pane">
+          <div class="hint-strip">
+            <b>jobDebug</b>
+            <span>按住按钮点动，松开立即发送 enable:false；失焦、ESC、切页也会停止。</span>
+          </div>
+
+          <div class="jog-toolbar">
+            <label>
+              操作方式
+              <select v-model="jogMode">
+                <option value="hold">按住连续移动</option>
+                <option value="pulse">点按微步 0.3s</option>
+              </select>
+            </label>
+            <label class="jog-speed">
+              点动速度
+              <input v-model.number="jogScale" type="range" min="0.1" max="1" step="0.05" />
+            </label>
+          </div>
+
+          <div class="jog-list">
+            <div v-for="meta in ARM_AXIS_META" :key="meta.num" class="jog-row">
+              <span class="jog-index">{{ meta.num }}</span>
+              <div class="jog-name">
+                <b>{{ meta.name }}</b>
+                <small>{{ meta.neg }} / {{ meta.pos }}</small>
+              </div>
+              <button
+                type="button"
+                class="jog-btn"
+                :class="{ 'is-pressed': activeJog === meta.num && jogDirection === -1 }"
+                :disabled="busy"
+                @pointerdown="onJogPointerDown($event, meta.num, -1)"
+                @pointerup="jogUp(meta.num)"
+                @pointercancel="jogUp(meta.num)"
+              >
+                ◀ {{ meta.neg }}
+              </button>
+              <b class="jog-value">{{ Math.round(axes[meta.num]) }}</b>
+              <button
+                type="button"
+                class="jog-btn"
+                :class="{ 'is-pressed': activeJog === meta.num && jogDirection === 1 }"
+                :disabled="busy"
+                @pointerdown="onJogPointerDown($event, meta.num, 1)"
+                @pointerup="jogUp(meta.num)"
+                @pointercancel="jogUp(meta.num)"
+              >
+                {{ meta.pos }} ▶
+              </button>
+            </div>
+          </div>
+
+          <button class="stop-button" type="button" :disabled="activeJog === null" @click="stopAllJog">
+            全部停止<span>ESC</span>
+          </button>
+          <p class="micro-note">
+            键盘：←→ X 轴，↑↓ Y 轴，PageUp / PageDown Z 轴，松开即停。<br />
+            典型示教：点动到位 → 切到「初始坐标」点「取当前」→「写入」。
+          </p>
+        </div>
+
+        <div v-show="tab === 'init'" class="pane">
+          <div class="pane-tools">
+            <button class="tiny-button" type="button" :disabled="loadingInit" @click="loadInitial(true)">
+              <AppIcon name="refresh" :size="12" :class="{ spin: loadingInit }" />读取初始坐标
+            </button>
+            <span class="micro-note">点名称可在 3D 中高亮该点位，圆环位置 = 当前写入的坐标</span>
+          </div>
+
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>名称</th>
+                <th class="col-value">实时坐标</th>
+                <th class="col-default">默认</th>
+                <th class="col-actions" />
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="(coord, index) in coords"
+                :key="`${coord.id}-${index}`"
+                :class="{ 'is-selected': selectedGroup === groupOf(coord.name) }"
+              >
+                <td class="coord-name" @click="toggleGroup(groupOf(coord.name))">
+                  <b>{{ coord.name }}</b>
+                  <small>ID {{ coord.id }}</small>
+                </td>
+                <td>
+                  <input
+                    v-model="drafts[coord.id]"
+                    :class="{ 'is-dirty': (drafts[coord.id] ?? '') !== coord.realPosition }"
+                    inputmode="numeric"
+                  />
+                </td>
+                <td class="coord-default">{{ coord.defaultPosition }}</td>
+                <td class="coord-actions">
+                  <button v-if="axisIndexForName(coord.name) >= 0" type="button" title="取该轴当前坐标" @click="useCurrent(coord)">
+                    取当前
                   </button>
-                </div>
-              </div>
-            </section>
-          </div>
-          <div v-else class="command-sections search-results">
-            <section v-for="group in filteredGroups.filter((item) => item.commands.length)" :key="group.key" class="command-group">
-              <div class="command-group__label"><AppIcon :name="group.icon" :size="12" />{{ group.title }} · {{ group.commands.length }}</div>
-              <div class="command-grid">
-                <button v-for="command in group.commands" :key="command.cmd" class="command-card" :class="{ 'is-selected': selectedCmd === command.cmd }" type="button" :disabled="busy" :title="`${command.desc}${command.precondition ? `；前提：${command.precondition}` : ''}`" @click="selectCommand(command)" @dblclick="askStep(command)">
-                  <span class="command-card__icon"><AppIcon :name="command.icon" :size="14" /></span>
-                  <span class="command-card__copy"><strong>{{ command.label }}</strong><code>{{ command.cmd }}</code></span>
-                  <span v-if="command.precondition" class="precondition-tag">前提</span><AppIcon class="command-card__arrow" name="chevronRight" :size="12" />
-                </button>
-              </div>
-            </section>
-            <div v-if="!filteredCount" class="command-empty"><AppIcon name="search" :size="22" /><span>没有匹配的命令</span><button type="button" @click="searchText = ''; commandFilter = 'all'">重置筛选</button></div>
-          </div>
-          <footer v-if="selectedCommand" class="selected-command">
-            <span class="selected-command__icon"><AppIcon :name="selectedCommand.icon" :size="19" /></span>
-            <div class="selected-command__copy">
-              <div><strong>{{ selectedCommand.label }}</strong><code>{{ selectedCommand.cmd }}</code><span>data: {{ '{}' }}</span></div>
-              <p>{{ selectedCommand.desc }}</p>
-              <p :class="{ 'has-precondition': selectedCommand.precondition }"><AppIcon :name="selectedCommand.precondition ? 'alert' : 'check'" :size="11" />{{ selectedCommand.precondition ? `前提：${selectedCommand.precondition}` : '无额外前提 · 仍需确认现场机构周边安全' }}</p>
-            </div>
-            <button class="execute-button" type="button" :disabled="busy" @click="askStep(selectedCommand)"><AppIcon name="play" :size="13" />确认并执行</button>
-          </footer>
+                  <button type="button" @click="writeCoord(coord)">写入</button>
+                  <button type="button" title="恢复默认" @click="resetDraft(coord)">↺</button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
         </div>
-      </section>
 
-      <section class="debug-panel utility-panel">
-        <header class="debug-panel__head utility-head">
-          <nav class="utility-tabs" aria-label="调试详情">
-            <button type="button" :class="{ 'is-active': utilityTab === 'motion' }" @click="utilityTab = 'motion'"><AppIcon name="battery" :size="14" />夹爪与电池</button>
-            <button type="button" :class="{ 'is-active': utilityTab === 'axis' }" @click="utilityTab = 'axis'"><AppIcon name="nodes" :size="14" />轴诊断<span v-if="axisFaultCount" class="tab-alert">{{ axisFaultCount }}</span></button>
-            <button type="button" :class="{ 'is-active': utilityTab === 'manual' }" @click="utilityTab = 'manual'"><AppIcon name="terminal" :size="14" />自定义命令</button>
-            <button type="button" :class="{ 'is-active': utilityTab === 'logs' }" @click="utilityTab = 'logs'"><AppIcon name="list" :size="14" />操作记录<span class="log-count">{{ logs.length }}</span></button>
-          </nav>
-          <span v-if="utilityTab === 'motion'" class="utility-meta">GET /api/getAxisPosition</span>
-          <button v-else-if="utilityTab === 'logs' && logs.length" class="text-button" type="button" @click="logs = []">清空记录</button>
-          <span v-else class="utility-meta">调试辅助信息</span>
-        </header>
-        <div v-if="utilityTab === 'motion'" class="motion-content">
-          <div class="grip-status">
-            <span class="grip-status__icon"><AppIcon :name="gripHasBattery ? 'lock' : 'unlock'" :size="23" /></span>
-            <div><span>夹爪电池</span><strong :class="gripHasBattery ? 'tone-primary' : ''">{{ gripHasBattery === null ? '未知' : gripHasBattery ? '已夹取' : '空爪' }}</strong></div>
-            <code>isGripHaveBattery</code>
-            <button type="button" :disabled="loadingStatus" @click="loadStatus"><AppIcon name="refresh" :size="12" />读取</button>
+        <div v-show="tab === 'axis'" class="pane">
+          <div class="pane-tools">
+            <button class="tiny-button" type="button" :disabled="loadingAxis" @click="readAxis(true)">
+              <AppIcon name="refresh" :size="12" :class="{ spin: loadingAxis }" />批量获取坐标
+            </button>
+            <button class="tiny-button" type="button" @click="recordBaseline">记录作业前基准</button>
+            <label class="auto-poll"><input v-model="autoPoll" type="checkbox" />自动轮询</label>
           </div>
-          <div class="battery-area">
-            <div class="battery-area__heading"><img :src="batteryIcon" alt="" /><strong>电池槽</strong><span>{{ batterySlots.filter((slot) => slot.exist).length }} / {{ batterySlots.length }} 有电池</span></div>
-            <div v-if="batteryPages.length" class="battery-page">
-              <article v-for="slot in batteryPages[batteryPage]" :key="slot.num" class="battery-slot" :class="{ 'is-empty': !slot.exist }">
-                <img :src="slot.exist ? batteryFullIcon : batteryEmptyIcon" alt="" /><strong>{{ slot.num + 1 }} 号</strong><span :class="slot.exist ? 'tone-success' : 'tone-muted'"><i />{{ slot.exist ? '有' : '空' }}</span>
-              </article>
+
+          <table class="data-table axis-table">
+            <thead>
+              <tr>
+                <th>轴</th>
+                <th>名称</th>
+                <th>坐标</th>
+                <th>Δ基准</th>
+                <th class="col-travel">行程</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="meta in ARM_AXIS_META" :key="meta.num">
+                <td>{{ meta.num }}</td>
+                <td>{{ meta.name }}</td>
+                <td><b>{{ Math.round(axes[meta.num]) }}</b></td>
+                <td :class="{ 'is-delta': deltaOf(meta.num) }">{{ deltaText(meta.num) }}</td>
+                <td>
+                  <span class="bar"><i :style="{ width: `${axisPercent(meta.num)}%` }" /></span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+
+          <h3 class="mini-title">作业后元器件状态</h3>
+          <div class="chips">
+            <span v-for="chip in componentChips" :key="chip.label" class="chip" :class="{ 'is-on': chip.on }">
+              {{ chip.label }}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div class="console__log">
+        <div class="log-head"><span>操作日志</span><span>{{ logs.length }}</span></div>
+        <div class="log-list">
+          <p v-if="!logs.length" class="log-empty">暂无操作记录</p>
+          <div v-for="log in logs" :key="log.id" class="log-row" :class="`log-row--${log.type}`">
+            <time>{{ log.time }}</time>
+            <div>
+              <b>{{ log.title }}</b>
+              <small v-if="log.detail">{{ log.detail }}</small>
             </div>
-            <p v-else class="utility-empty">暂无电池槽数据</p>
-            <div v-if="batteryPages.length > 1" class="battery-pager">
-              <button type="button" aria-label="上一组电池" :disabled="batteryPage === 0" @click="batteryPage -= 1"><AppIcon name="chevronLeft" :size="13" /></button>
-              <span v-for="(_, index) in batteryPages" :key="index" :class="{ 'is-active': batteryPage === index }" />
-              <button type="button" aria-label="下一组电池" :disabled="batteryPage >= batteryPages.length - 1" @click="batteryPage += 1"><AppIcon name="chevronRight" :size="13" /></button>
-            </div>
           </div>
         </div>
-        <div v-else-if="utilityTab === 'axis'" class="axis-content">
-          <div class="axis-summary">
-            <span class="axis-summary__icon"><AppIcon name="nodes" :size="23" /></span>
-            <div><span>轴错误状态</span><strong :class="axisFaultCount ? 'tone-danger' : 'tone-success'">{{ plcErrors === null ? '读取失败' : axisFaultCount ? `${axisFaultCount} 轴异常` : '全部正常' }}</strong></div>
-            <code>GET /api/getPlcErr</code><button type="button" :disabled="loadingStatus" @click="loadStatus"><AppIcon name="refresh" :size="12" />刷新</button>
-          </div>
-          <div v-if="faultAxes.length" class="fault-list"><article v-for="axis in faultAxes" :key="axis.id"><strong>{{ axis.name || `轴 ${axis.id}` }}</strong><span>{{ axisErrors(axis) }}</span></article></div>
-          <p v-else-if="plcErrors" class="axis-ok"><AppIcon name="check" :size="14" />{{ plcErrors.length }} 个轴的四类错误码均为 0</p>
-          <details class="axis-raw">
-            <summary><span><AppIcon name="list" :size="12" />轴坐标原始 JSON</span><AppIcon name="chevronDown" :size="12" /></summary>
-            <pre v-if="axisPosition">{{ axisPosition }}</pre><p v-else>{{ axisError || '接口开发当中，暂无可读取数据' }}</p>
-          </details>
-        </div>
-        <form v-else-if="utilityTab === 'manual'" class="manual-content" @submit.prevent="askManual">
-          <label><span>调试命令 <code>cmd</code></span><input v-model="manualCmd" class="manual-input" placeholder="例如 armToHome" /></label>
-          <label><span>参数 <code>data（JSON 对象）</code></span><textarea v-model="manualData" class="manual-input" spellcheck="false" /></label>
-          <div><p>仅用于接口新增命令的手动提交，请核对参数。</p><button class="execute-button" type="submit" :disabled="busy"><AppIcon name="play" :size="12" />提交命令</button></div>
-        </form>
-        <div v-else class="log-content">
-          <p v-if="!logs.length" class="utility-empty"><AppIcon name="list" :size="22" />暂无操作记录，本次会话的下发结果将显示在这里</p>
-          <article v-for="log in logs" :key="log.id" class="log-item" :class="`log-item--${log.status}`">
-            <i /><div><strong>{{ log.label }}</strong><span><code>{{ log.cmd }}</code>{{ log.message ?? '等待响应' }}</span></div><time>{{ formatLogTime(log.at) }}</time>
-          </article>
-        </div>
-      </section>
-    </div>
-    <AppConfirm :open="pendingStep !== null || pendingManual" :title="pendingStep?.label ?? '提交自定义命令'" :message="pendingMessage" :detail="pendingDetail" confirm-text="确认下发" danger :busy="busy" @update:open="(value) => !value && closePending()" @confirm="confirmRun" />
+      </div>
+    </aside>
+
+    <AppConfirm
+      :open="pendingCommand !== null"
+      :title="pendingCommand?.label ?? '下发单步指令'"
+      :message="`将提交 ${pendingCommand?.cmd ?? ''} 到 /api/stepDebug（data 为 {}）。`"
+      :detail="pendingDetail"
+      confirm-text="确认下发"
+      danger
+      :busy="busy"
+      @update:open="(value: boolean) => !value && closePending()"
+      @confirm="confirmPending"
+    />
   </div>
 </template>
 
 <style scoped>
-.debug-page { --debug-ink: #1d3158; --debug-text: #4a6394; --debug-muted: #8195b6; --debug-blue: #3979e9; --debug-green: #20ad7d; --debug-orange: #b07814; --debug-red: #dc5961; color: var(--debug-ink); }
-.debug-layout { display: grid; grid-template-columns: minmax(0, 1.24fr) minmax(0, 1fr); grid-template-areas: 'status command' 'utility command'; grid-template-rows: auto minmax(0, 1fr); gap: 12px; }
-.debug-panel { position: relative; min-width: 0; border: 1px solid rgba(255, 255, 255, 0.96); border-radius: 16px; background: linear-gradient(145deg, rgba(255, 255, 255, 0.86), rgba(231, 242, 255, 0.66)); box-shadow: 0 10px 28px rgba(74, 120, 190, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.9); }
-.debug-panel__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 48px; padding: 10px 13px; border-bottom: 1px solid rgba(151, 182, 226, 0.18); }
-.panel-heading { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.panel-heading > img { width: 32px; height: 32px; flex: 0 0 32px; object-fit: contain; }
-.panel-heading h2 { font-size: 15px; font-weight: 750; line-height: 1.35; }
-.panel-heading p { margin-top: 2px; color: var(--debug-muted); font-size: 10px; line-height: 1.4; }
-.panel-heading code { font-size: 9px; }
-.hex-icon { display: grid; place-items: center; width: 29px; height: 31px; flex: 0 0 29px; color: #fff; background: linear-gradient(145deg, #85b5ff, #4f79ee); clip-path: polygon(50% 0, 94% 24%, 94% 76%, 50% 100%, 6% 76%, 6% 24%); }
-.refresh-button, .text-button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 27px; padding: 0 9px; border: 1px solid #d9e7fb; border-radius: 8px; background: rgba(255, 255, 255, 0.7); color: var(--debug-text); font-size: 10px; font-weight: 650; white-space: nowrap; cursor: pointer; }
-.refresh-button:hover:not(:disabled), .text-button:hover { border-color: #9dbef8; color: var(--debug-blue); }
-.safety-panel { grid-area: status; padding-bottom: 10px; }
-.status-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; padding: 10px 10px 8px; }
-.status-item { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 0; min-height: 86px; padding: 6px 3px; border: 1px solid rgba(255, 255, 255, 0.75); border-radius: 11px; background: linear-gradient(160deg, rgba(255, 255, 255, 0.65), rgba(221, 237, 255, 0.38)); text-align: center; }
-.status-item__visual, .status-item__icon { display: grid; place-items: center; width: 30px; height: 30px; color: var(--debug-blue); }
-.status-item__visual img { width: 30px; height: 30px; object-fit: contain; filter: drop-shadow(0 3px 4px rgba(50, 112, 201, 0.15)); }
-.status-item > div { display: flex; flex-direction: column; align-items: center; min-width: 0; }
-.status-item > div > span { margin-top: 1px; color: var(--debug-text); font-size: 10px; }
-.status-item strong { display: flex; align-items: center; gap: 4px; margin-top: 1px; font-size: 12px; font-weight: 750; white-space: nowrap; }
-.status-item strong i, .battery-slot span i { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
-.status-item code { max-width: 100%; margin-top: 1px; overflow: hidden; color: var(--debug-muted); font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
-.tone-primary { color: var(--debug-blue); }
-.tone-success { color: var(--debug-green); }
-.tone-warning { color: var(--debug-orange); }
-.tone-danger { color: var(--debug-red); }
-.tone-muted { color: var(--debug-muted); }
-.safety-footer { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 0 10px; }
-.health-chip, .axis-health { display: inline-flex; align-items: center; gap: 4px; min-height: 25px; padding: 3px 7px; border: 0; border-radius: 7px; background: #e3f6ed; color: var(--debug-green); font-size: 9px; font-weight: 650; white-space: nowrap; }
-.health-chip.is-danger, .axis-health.is-danger { background: #ffeaed; color: var(--debug-red); }
-.health-chip.is-muted, .axis-health.is-muted { background: #edf2f9; color: var(--debug-muted); }
-.axis-health { border: 1px solid transparent; cursor: pointer; }
-.axis-health:hover { border-color: currentColor; }
-.last-action { display: flex; align-items: baseline; gap: 5px; min-width: 0; margin-left: auto; color: var(--debug-muted); font-size: 9px; }
-.last-action strong { max-width: 92px; overflow: hidden; color: var(--debug-text); font-family: var(--mono); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
-.last-action time { white-space: nowrap; }
-.inline-error, .busy-line { display: flex; align-items: center; gap: 5px; margin: 7px 10px 0; color: var(--debug-red); font-size: 10px; }
-.busy-line { position: absolute; inset: 48px 0 auto; z-index: 2; justify-content: center; min-height: 30px; margin: 0; background: rgba(235, 244, 255, 0.94); color: var(--debug-blue); }
-.command-panel { grid-area: command; display: flex; flex-direction: column; overflow: hidden; }
-.count-chip { padding: 4px 8px; border-radius: 7px; background: #e2edff; color: var(--debug-blue); font-size: 10px; font-weight: 700; white-space: nowrap; }
-.command-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; padding: 9px 12px; border-bottom: 1px solid rgba(151, 182, 226, 0.16); }
-.command-search { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 120px; height: 30px; padding: 0 8px; border: 1px solid #dbe7fa; border-radius: 8px; background: rgba(255, 255, 255, 0.7); color: var(--debug-muted); }
-.command-search:focus-within { border-color: #80aef8; box-shadow: 0 0 0 3px rgba(67, 126, 235, 0.09); }
-.command-search input { min-width: 0; width: 100%; border: 0; outline: 0; background: transparent; color: var(--debug-ink); font-size: 11px; }
-.command-search input::placeholder { color: #93a6c2; }
-.command-search input::-webkit-search-cancel-button { display: none; }
-.command-search button { display: grid; place-items: center; padding: 0; border: 0; background: transparent; color: var(--debug-muted); cursor: pointer; }
-.filter-tabs { display: flex; gap: 2px; padding: 3px; border-radius: 8px; background: #eaf1fd; }
-.filter-tabs button { height: 24px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--debug-text); font-size: 10px; font-weight: 600; cursor: pointer; }
-.filter-tabs button.is-active { background: #fff; color: var(--debug-blue); box-shadow: 0 2px 6px rgba(73, 116, 184, 0.1); }
-.command-tip { display: none; align-items: center; gap: 4px; color: var(--debug-muted); font-size: 9px; }
-.command-groups { display: flex; flex: 1; flex-direction: column; min-height: 0; }
-.command-sections { flex: 1; min-height: 0; padding: 9px 12px 7px; overflow-y: auto; scrollbar-width: thin; }
-.command-section + .command-section { margin-top: 7px; padding-top: 7px; border-top: 1px solid rgba(151, 182, 226, 0.2); }
-.section-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 5px; color: var(--debug-text); font-size: 10px; font-weight: 700; }
-.section-heading > span:last-child { color: var(--debug-muted); font-size: 9px; font-weight: 500; }
-.command-group + .command-group { margin-top: 5px; }
-.command-group__label { display: flex; align-items: center; gap: 4px; margin-bottom: 4px; color: var(--debug-muted); font-size: 9px; font-weight: 600; }
-.command-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
-.command-card { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 43px; padding: 5px 6px; border: 1px solid #e0eafa; border-radius: 9px; background: rgba(255, 255, 255, 0.62); color: var(--debug-text); text-align: left; cursor: pointer; transition: border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease; }
-.command-card:hover:not(:disabled), .command-card.is-selected { border-color: #85b0f5; background: linear-gradient(140deg, #f7fbff, #e2efff); box-shadow: 0 3px 9px rgba(59, 111, 190, 0.08); }
-.command-card.is-selected { box-shadow: inset 2px 0 0 #5088ee, 0 3px 9px rgba(59, 111, 190, 0.08); }
-.command-card:disabled { opacity: 0.55; cursor: wait; }
-.command-card__icon { display: grid; place-items: center; width: 24px; height: 24px; flex: 0 0 24px; border-radius: 7px; background: #e7f0ff; color: var(--debug-blue); }
-.command-card__copy { display: flex; flex: 1; flex-direction: column; gap: 1px; min-width: 0; }
-.command-card__copy strong, .command-card__copy code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.command-card__copy strong { color: var(--debug-ink); font-size: 10px; font-weight: 650; line-height: 1.5; }
-.command-card__copy code { color: var(--debug-muted); font-size: 8px; line-height: 1.4; }
-.precondition-tag { flex: 0 0 auto; padding: 2px 4px; border-radius: 4px; background: #fff2d9; color: var(--debug-orange); font-size: 8px; font-weight: 650; }
-.command-card__arrow { display: none; flex: 0 0 auto; color: var(--debug-blue); }
-.search-results { padding-top: 11px; }
-.search-results .command-group + .command-group { margin-top: 12px; }
-.command-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 45px 0; color: var(--debug-muted); font-size: 11px; }
-.command-empty button { border: 0; background: transparent; color: var(--debug-blue); font-size: 10px; cursor: pointer; }
-.selected-command { display: flex; align-items: center; gap: 9px; margin: 0 12px 11px; padding: 9px 10px; border: 1px solid rgba(138, 179, 241, 0.42); border-radius: 11px; background: linear-gradient(130deg, rgba(236, 245, 255, 0.94), rgba(222, 237, 255, 0.85)); }
-.selected-command__icon { display: grid; place-items: center; width: 34px; height: 34px; flex: 0 0 34px; border-radius: 10px; background: #fff; color: var(--debug-blue); box-shadow: 0 4px 10px rgba(54, 110, 196, 0.1); }
-.selected-command__copy { flex: 1; min-width: 0; }
-.selected-command__copy > div { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.selected-command__copy strong { font-size: 11px; white-space: nowrap; }
-.selected-command__copy code { overflow: hidden; color: var(--debug-blue); font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
-.selected-command__copy > div > span { flex: 0 0 auto; color: var(--debug-muted); font-family: var(--mono); font-size: 8px; }
-.selected-command__copy p { margin-top: 2px; color: var(--debug-text); font-size: 9px; line-height: 1.5; }
-.selected-command__copy p:last-child { display: flex; align-items: center; gap: 3px; color: var(--debug-green); }
-.selected-command__copy p.has-precondition { color: var(--debug-orange); }
-.execute-button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; flex: 0 0 auto; min-height: 33px; padding: 0 12px; border: 1px solid rgba(255, 255, 255, 0.5); border-radius: 999px; background: linear-gradient(135deg, #81aeff, #4f80f3); box-shadow: 0 6px 13px rgba(66, 113, 224, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.4); color: #fff; font-size: 10px; font-weight: 650; white-space: nowrap; cursor: pointer; transition: transform 0.16s ease, box-shadow 0.16s ease; }
-.execute-button:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 8px 16px rgba(66, 113, 224, 0.3); }
-.execute-button:disabled { opacity: 0.55; cursor: wait; }
-.utility-panel { grid-area: utility; display: flex; flex-direction: column; min-height: 176px; overflow: hidden; }
-.utility-head { min-height: 43px; padding: 7px 10px; }
-.utility-tabs { display: flex; align-items: center; gap: 3px; min-width: 0; }
-.utility-tabs button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 28px; padding: 0 7px; border: 0; border-radius: 7px; background: transparent; color: var(--debug-text); font-size: 10px; font-weight: 600; white-space: nowrap; cursor: pointer; }
-.utility-tabs button.is-active { background: #e4efff; color: var(--debug-blue); }
-.utility-tabs button:hover { color: var(--debug-blue); }
-.utility-meta { color: var(--debug-muted); font-family: var(--mono); font-size: 8px; white-space: nowrap; }
-.tab-alert, .log-count { display: grid; place-items: center; min-width: 14px; height: 14px; padding: 0 3px; border-radius: 7px; background: #dfe9f8; color: var(--debug-text); font-size: 8px; }
-.tab-alert { background: #ffeaed; color: var(--debug-red); }
-.text-button { min-height: 24px; border-color: transparent; background: transparent; }
-.motion-content { display: grid; grid-template-columns: minmax(128px, 0.76fr) minmax(0, 1.5fr); flex: 1; gap: 12px; min-height: 0; padding: 10px 12px; }
-.grip-status { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 0; border-right: 1px solid rgba(151, 182, 226, 0.2); text-align: center; }
-.grip-status__icon, .axis-summary__icon { display: grid; place-items: center; width: 39px; height: 39px; border-radius: 12px; background: radial-gradient(circle at 35% 25%, #f2fcff, #d7eaff); color: var(--debug-blue); box-shadow: 0 5px 12px rgba(49, 109, 197, 0.1); }
-.grip-status > div { display: flex; align-items: baseline; gap: 6px; margin-top: 5px; }
-.grip-status > div span { color: var(--debug-text); font-size: 10px; }
-.grip-status > div strong { font-size: 13px; }
-.grip-status > code { margin-top: 2px; color: var(--debug-muted); font-size: 8px; }
-.grip-status > button, .axis-summary > button { display: inline-flex; align-items: center; gap: 3px; margin-top: 5px; padding: 2px 6px; border: 0; background: transparent; color: var(--debug-blue); font-size: 9px; cursor: pointer; }
-.battery-area { position: relative; min-width: 0; }
-.battery-area__heading { display: flex; align-items: center; gap: 5px; }
-.battery-area__heading img { width: 20px; height: 20px; object-fit: contain; }
-.battery-area__heading strong { font-size: 11px; }
-.battery-area__heading > span { margin-left: auto; color: var(--debug-muted); font-size: 9px; }
-.battery-page { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; margin-top: 4px; }
-.battery-slot { display: flex; flex-direction: column; align-items: center; min-width: 0; padding: 3px 2px; border-radius: 8px; background: rgba(255, 255, 255, 0.4); }
-.battery-slot img { width: 26px; height: 39px; object-fit: contain; }
-.battery-slot strong { margin-top: 1px; font-size: 9px; white-space: nowrap; }
-.battery-slot > span { display: flex; align-items: center; gap: 3px; font-size: 8px; }
-.battery-slot.is-empty { opacity: 0.7; }
-.battery-pager { display: flex; align-items: center; justify-content: center; gap: 4px; margin-top: 3px; }
-.battery-pager button { display: grid; place-items: center; padding: 0; border: 0; background: transparent; color: var(--debug-blue); cursor: pointer; }
-.battery-pager button:disabled { opacity: 0.3; }
-.battery-pager > span { width: 4px; height: 4px; border-radius: 3px; background: #b9cbe4; }
-.battery-pager > span.is-active { width: 11px; background: var(--debug-blue); }
-.axis-content, .manual-content, .log-content { flex: 1; min-height: 0; padding: 10px 12px; overflow-y: auto; }
-.axis-summary { display: flex; align-items: center; gap: 9px; }
-.axis-summary > div { display: flex; flex-direction: column; }
-.axis-summary > div span { color: var(--debug-text); font-size: 10px; }
-.axis-summary > div strong { font-size: 13px; }
-.axis-summary > code { margin-left: auto; color: var(--debug-muted); font-size: 8px; }
-.axis-summary > button { margin: 0; }
-.axis-ok { display: flex; align-items: center; gap: 5px; margin-top: 10px; color: var(--debug-green); font-size: 10px; }
-.fault-list { max-height: 62px; margin-top: 6px; overflow-y: auto; }
-.fault-list article { display: flex; gap: 10px; padding: 4px 0; color: var(--debug-red); font-size: 9px; }
-.fault-list article strong { flex: 0 0 75px; }
-.axis-raw { margin-top: 8px; border: 1px solid rgba(151, 182, 226, 0.2); border-radius: 8px; background: rgba(255, 255, 255, 0.4); }
-.axis-raw summary { display: flex; align-items: center; justify-content: space-between; padding: 6px 8px; color: var(--debug-text); font-size: 9px; cursor: pointer; list-style: none; }
-.axis-raw summary::-webkit-details-marker { display: none; }
-.axis-raw summary > span { display: flex; align-items: center; gap: 4px; }
-.axis-raw pre, .axis-raw > p { max-height: 120px; margin: 0; padding: 7px 8px; overflow: auto; border-top: 1px solid rgba(151, 182, 226, 0.2); color: var(--debug-text); font-size: 9px; white-space: pre-wrap; }
-.manual-content { display: grid; grid-template-columns: 0.8fr 1fr; gap: 9px; align-content: center; }
-.manual-content > label { display: flex; flex-direction: column; gap: 4px; }
-.manual-content > label > span { color: var(--debug-text); font-size: 10px; font-weight: 650; }
-.manual-content > label > span code { margin-left: 4px; color: var(--debug-muted); font-size: 9px; font-weight: 400; }
-.manual-input { width: 100%; min-width: 0; height: 32px; padding: 6px 8px; border: 1px solid #dbe7fa; border-radius: 8px; outline: 0; background: rgba(255, 255, 255, 0.75); color: var(--debug-ink); font-family: var(--mono); font-size: 10px; }
-.manual-input:focus { border-color: #80aef8; box-shadow: 0 0 0 3px rgba(67, 126, 235, 0.09); }
-textarea.manual-input { height: 62px; resize: vertical; }
-.manual-content > div { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.manual-content > div p { color: var(--debug-muted); font-size: 9px; }
-.manual-content .execute-button { min-height: 29px; }
-.log-content { padding-top: 5px; }
-.log-item { display: flex; align-items: center; gap: 7px; padding: 5px 3px; border-bottom: 1px solid rgba(151, 182, 226, 0.15); }
-.log-item > i { width: 6px; height: 6px; flex: 0 0 6px; border-radius: 50%; background: var(--debug-orange); }
-.log-item--success > i { background: var(--debug-green); }
-.log-item--fail > i { background: var(--debug-red); }
-.log-item > div { flex: 1; min-width: 0; }
-.log-item strong { font-size: 10px; }
-.log-item > div > span { display: flex; gap: 8px; margin-top: 1px; color: var(--debug-muted); font-size: 9px; }
-.log-item code { color: var(--debug-blue); }
-.log-item time { color: var(--debug-muted); font-family: var(--mono); font-size: 9px; }
-.utility-empty { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 70px; color: var(--debug-muted); font-size: 10px; text-align: center; }
-@media (min-width: 901px) and (min-height: 650px) { .debug-layout { grid-template-rows: auto minmax(176px, 1fr); min-height: calc(100vh - 240px); } }
-@media (max-width: 1300px) and (min-width: 901px) { .utility-meta { display: none; } .motion-content { grid-template-columns: 100px minmax(0, 1fr); gap: 8px; } .battery-page { gap: 1px; } }
-@media (max-width: 1020px) { .debug-layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'status' 'command' 'utility'; grid-template-rows: auto; } .command-panel { min-height: 570px; } .utility-panel { min-height: 190px; } .status-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } .utility-meta { display: inline; } .command-tip { display: inline-flex; } }
-@media (max-width: 620px) { .status-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } .status-item { min-height: 80px; } .last-action { margin-left: 0; } .command-grid { grid-template-columns: minmax(0, 1fr); } .selected-command { align-items: flex-start; flex-wrap: wrap; } .selected-command .execute-button { margin-left: 43px; } .utility-tabs { flex-wrap: wrap; } .utility-head { align-items: flex-start; } .utility-meta { display: none; } .motion-content { grid-template-columns: 100px minmax(0, 1fr); } .battery-page { grid-template-columns: repeat(3, minmax(0, 1fr)); } .battery-slot img { height: 30px; } .manual-content { grid-template-columns: minmax(0, 1fr); } .manual-content > div { grid-column: auto; } }
+.arm-console {
+  --ink: #d7e4ef;
+  --ink-2: #8ba0b5;
+  --ink-3: #617687;
+  --line: rgba(111, 197, 255, 0.14);
+  --line-2: rgba(111, 197, 255, 0.26);
+  --accent: #53e6cb;
+  --accent-2: #6fc5ff;
+  --warn: #ffc857;
+  --danger: #ff6179;
+  --ok: #63f5a4;
+  --mono: 'JetBrains Mono', 'SF Mono', Consolas, ui-monospace, monospace;
+
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 432px;
+  height: calc(100vh - 218px);
+  min-height: 560px;
+  overflow: hidden;
+  border: 1px solid rgba(18, 44, 66, 0.5);
+  border-radius: 18px;
+  background: #0a1118;
+  color: var(--ink);
+  box-shadow: 0 26px 60px -34px rgba(12, 34, 62, 0.7);
+}
+
+/* ---------------- 3D 舞台 ---------------- */
+.stage {
+  position: relative;
+  min-width: 0;
+  background: radial-gradient(circle at 56% 28%, rgba(48, 128, 137, 0.18), transparent 46%), #071014;
+}
+
+.stage::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.18), transparent 26%, transparent 74%, rgba(0, 0, 0, 0.34));
+}
+
+.stage__hud {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  max-width: calc(100% - 190px);
+  padding: 7px 12px;
+  border: 1px solid rgba(111, 197, 255, 0.16);
+  border-radius: 10px;
+  background: rgba(8, 20, 26, 0.78);
+  backdrop-filter: blur(12px);
+  font-size: 11px;
+}
+
+.hud-mode {
+  color: #b9fff4;
+  font-weight: 600;
+}
+
+.hud-mode.is-live {
+  color: #ffe0a1;
+}
+
+.hud-item {
+  color: var(--ink-3);
+  font-family: var(--mono);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.hud-item b {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.hud-busy {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 200, 87, 0.14);
+  color: var(--warn);
+  font-size: 10px;
+}
+
+.stage__views {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 3;
+  display: flex;
+  gap: 6px;
+}
+
+.stage__views button {
+  padding: 5px 10px;
+  border: 1px solid rgba(111, 197, 255, 0.16);
+  border-radius: 8px;
+  background: rgba(8, 20, 26, 0.78);
+  color: var(--ink-2);
+  font-size: 11px;
+  cursor: pointer;
+  transition: 0.16s ease;
+}
+
+.stage__views button:hover {
+  color: var(--accent);
+  border-color: rgba(83, 230, 203, 0.4);
+}
+
+.stage__views button.is-active {
+  color: #08231f;
+  border-color: rgba(83, 230, 203, 0.8);
+  background: var(--accent);
+}
+
+.stage__hint {
+  position: absolute;
+  left: 16px;
+  bottom: 14px;
+  z-index: 3;
+  color: rgba(160, 196, 202, 0.5);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  pointer-events: none;
+}
+
+/* ---------------- 右侧控制台 ---------------- */
+.console {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-left: 1px solid rgba(111, 197, 255, 0.12);
+  background: #0d1621;
+}
+
+.console__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.console__brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.console__mark {
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  border: 1px solid rgba(83, 230, 203, 0.36);
+  border-radius: 10px;
+  background: linear-gradient(135deg, rgba(83, 230, 203, 0.16), rgba(10, 40, 45, 0.6));
+  box-shadow: inset 0 0 16px rgba(56, 231, 201, 0.16);
+}
+
+.console__eyebrow {
+  display: block;
+  color: var(--accent);
+  opacity: 0.75;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.console__brand h2 {
+  margin: 1px 0 0;
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+}
+
+.console__tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mode-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid rgba(83, 230, 203, 0.26);
+  border-radius: 999px;
+  background: rgba(83, 230, 203, 0.08);
+  color: #a4f7e9;
+  font-size: 10px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: 0.16s ease;
+}
+
+.mode-toggle.is-live {
+  border-color: rgba(255, 200, 87, 0.36);
+  background: rgba(255, 200, 87, 0.1);
+  color: #ffe0a1;
+}
+
+.mode-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 8px currentColor;
+}
+
+.icon-button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.icon-button:hover:not(:disabled) {
+  color: var(--accent);
+  border-color: rgba(83, 230, 203, 0.32);
+}
+
+.icon-button:disabled {
+  opacity: 0.45;
+  cursor: wait;
+}
+
+.console__status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  overflow: hidden;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.025);
+  color: var(--ink-3);
+  font-size: 9px;
+  white-space: nowrap;
+}
+
+.status-chip i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent-2);
+}
+
+.status-chip b {
+  color: var(--ink-2);
+  font-weight: 600;
+}
+
+.status-chip.ok {
+  color: var(--ok);
+}
+
+.status-chip.ok i {
+  background: var(--ok);
+}
+
+.status-chip.danger {
+  color: var(--danger);
+}
+
+.status-chip.danger i {
+  background: var(--danger);
+}
+
+.console__tabs {
+  display: flex;
+  gap: 3px;
+  padding: 8px 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.console__tabs button {
+  flex: 1;
+  padding: 7px 4px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ink-3);
+  font-size: 11px;
+  cursor: pointer;
+  transition: 0.16s ease;
+}
+
+.console__tabs button:hover {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.console__tabs button.is-active {
+  color: #b9fff4;
+  border-color: rgba(83, 230, 203, 0.22);
+  background: rgba(83, 230, 203, 0.09);
+}
+
+.console__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(111, 197, 255, 0.24) transparent;
+}
+
+.console__body::-webkit-scrollbar,
+.log-list::-webkit-scrollbar {
+  width: 6px;
+}
+
+.console__body::-webkit-scrollbar-thumb,
+.log-list::-webkit-scrollbar-thumb {
+  border-radius: 99px;
+  background: rgba(111, 197, 255, 0.22);
+}
+
+.pane {
+  padding: 10px 12px 14px;
+}
+
+.hint-strip {
+  margin-bottom: 9px;
+  padding: 8px 10px;
+  border: 1px solid rgba(109, 208, 216, 0.12);
+  border-radius: 9px;
+  background: rgba(24, 65, 73, 0.2);
+  color: var(--ink-2);
+  font-size: 10px;
+  line-height: 1.55;
+}
+
+.hint-strip b {
+  margin-right: 6px;
+  color: var(--accent);
+  font-family: var(--mono);
+  font-size: 10px;
+}
+
+/* ---- 单步 ---- */
+.step-group {
+  margin-bottom: 11px;
+}
+
+.group-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 0 2px 6px;
+}
+
+.group-head span {
+  color: #d8edf0;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.group-head small {
+  color: var(--ink-3);
+  font-size: 9px;
+}
+
+.step-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.step-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 50px;
+  padding: 6px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.065);
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.025), transparent), rgba(0, 0, 0, 0.14);
+  color: #d7e8ec;
+  text-align: left;
+  cursor: pointer;
+  transition: 0.16s ease;
+}
+
+.step-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: rgba(83, 230, 203, 0.32);
+  background: linear-gradient(180deg, rgba(83, 230, 203, 0.08), transparent), rgba(0, 0, 0, 0.16);
+}
+
+.step-btn:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+
+.step-btn.is-blocked {
+  border-style: dashed;
+  opacity: 0.58;
+}
+
+.step-btn.is-busy {
+  border-color: rgba(83, 230, 203, 0.9);
+  background: linear-gradient(180deg, rgba(83, 230, 203, 0.22), rgba(83, 230, 203, 0.06));
+  opacity: 1;
+}
+
+.step-icon {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  flex: 0 0 26px;
+  border: 1px solid rgba(83, 230, 203, 0.18);
+  border-radius: 8px;
+  background: rgba(83, 230, 203, 0.07);
+  color: var(--accent);
+  font-family: var(--mono);
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.step-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.step-copy b,
+.step-copy small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.step-copy b {
+  font-size: 10.5px;
+  font-weight: 560;
+}
+
+.step-copy small {
+  margin-top: 2px;
+  color: var(--ink-3);
+  font-family: var(--mono);
+  font-size: 8px;
+}
+
+.micro-note {
+  color: var(--ink-3);
+  font-size: 9px;
+  line-height: 1.6;
+}
+
+/* ---- 点动 ---- */
+.jog-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 9px;
+}
+
+.jog-toolbar label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-2);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.jog-toolbar select {
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid rgba(111, 197, 255, 0.18);
+  border-radius: 7px;
+  outline: 0;
+  background: #0b1420;
+  color: var(--ink);
+  font-size: 10px;
+}
+
+.jog-speed {
+  flex: 1;
+}
+
+.jog-speed input {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--accent);
+}
+
+.jog-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.jog-row {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 92px) minmax(0, 1fr) 46px minmax(0, 1fr);
+  align-items: center;
+  gap: 5px;
+  padding: 4px 6px;
+  border: 1px solid rgba(255, 255, 255, 0.055);
+  border-radius: 9px;
+  background: rgba(0, 0, 0, 0.14);
+}
+
+.jog-index {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 1px solid rgba(111, 197, 255, 0.17);
+  border-radius: 6px;
+  background: rgba(111, 197, 255, 0.07);
+  color: #9dd8ff;
+  font-family: var(--mono);
+  font-size: 8px;
+}
+
+.jog-name {
+  min-width: 0;
+}
+
+.jog-name b {
+  display: block;
+  overflow: hidden;
+  color: #d6e9ec;
+  font-size: 10px;
+  font-weight: 560;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.jog-name small {
+  display: block;
+  overflow: hidden;
+  margin-top: 1px;
+  color: var(--ink-3);
+  font-size: 8px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.jog-btn {
+  height: 30px;
+  padding: 0 4px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.03);
+  color: #9db5bb;
+  font-size: 9px;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  transition: 0.12s ease;
+}
+
+.jog-btn:hover:not(:disabled) {
+  color: #d6f9f2;
+  border-color: rgba(83, 230, 203, 0.3);
+  background: rgba(83, 230, 203, 0.06);
+}
+
+.jog-btn:disabled {
+  opacity: 0.35;
+  cursor: wait;
+}
+
+.jog-btn.is-pressed {
+  color: #08231f;
+  border-color: rgba(83, 230, 203, 0.9);
+  background: var(--accent);
+  box-shadow: 0 0 18px rgba(83, 230, 203, 0.3);
+}
+
+.jog-value {
+  color: var(--warn);
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 500;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.stop-button {
+  width: 100%;
+  height: 34px;
+  margin-top: 9px;
+  padding: 0 12px;
+  border: 1px solid rgba(255, 97, 121, 0.38);
+  border-radius: 9px;
+  background: rgba(255, 97, 121, 0.1);
+  color: #ffb7c2;
+  font-size: 11px;
+  cursor: pointer;
+  transition: 0.16s ease;
+}
+
+.stop-button:hover:not(:disabled) {
+  background: rgba(255, 97, 121, 0.18);
+}
+
+.stop-button:disabled {
+  opacity: 0.32;
+  cursor: not-allowed;
+}
+
+.stop-button span {
+  float: right;
+  padding: 1px 5px;
+  border: 1px solid rgba(255, 183, 194, 0.24);
+  border-radius: 5px;
+  color: rgba(255, 183, 194, 0.6);
+  font-family: var(--mono);
+  font-size: 8px;
+}
+
+/* ---- 通用表格 ---- */
+.pane-tools {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 8px;
+}
+
+.tiny-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid rgba(111, 197, 255, 0.22);
+  border-radius: 7px;
+  background: rgba(111, 197, 255, 0.07);
+  color: #a8d8ff;
+  font-size: 10px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tiny-button:hover:not(:disabled) {
+  border-color: rgba(111, 197, 255, 0.45);
+}
+
+.tiny-button:disabled {
+  opacity: 0.45;
+  cursor: wait;
+}
+
+.auto-poll {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  color: var(--ink-3);
+  font-size: 9px;
+  white-space: nowrap;
+}
+
+.auto-poll input {
+  accent-color: var(--accent);
+}
+
+.data-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 10px;
+}
+
+.data-table th,
+.data-table td {
+  padding: 5px 4px;
+  border-bottom: 1px solid rgba(111, 197, 255, 0.1);
+  text-align: left;
+}
+
+.data-table th {
+  color: var(--ink-3);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.data-table td {
+  color: var(--ink-2);
+}
+
+.data-table td b {
+  color: #d9fbf5;
+  font-family: var(--mono);
+  font-weight: 500;
+}
+
+.data-table .col-value {
+  width: 66px;
+}
+
+.data-table .col-default {
+  width: 46px;
+}
+
+.data-table .col-actions {
+  width: 102px;
+}
+
+.data-table .col-travel {
+  width: 66px;
+}
+
+.coord-name {
+  cursor: pointer;
+  line-height: 1.35;
+  word-break: break-all;
+}
+
+.coord-name b {
+  display: block;
+  color: var(--ink-2);
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.coord-name small {
+  display: block;
+  color: var(--ink-3);
+  font-family: var(--mono);
+  font-size: 8px;
+}
+
+.coord-name:hover {
+  color: var(--accent);
+}
+
+.data-table tr.is-selected td {
+  background: rgba(255, 200, 87, 0.08);
+}
+
+.data-table tr.is-selected .coord-name {
+  color: var(--warn);
+}
+
+.data-table input {
+  width: 100%;
+  min-width: 0;
+  height: 24px;
+  padding: 0 5px;
+  border: 1px solid rgba(111, 197, 255, 0.16);
+  border-radius: 5px;
+  outline: 0;
+  background: #0a1420;
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 10px;
+}
+
+.data-table input:focus {
+  border-color: rgba(83, 230, 203, 0.6);
+}
+
+.data-table input.is-dirty {
+  border-color: rgba(255, 200, 87, 0.75);
+  color: #ffe3a6;
+}
+
+.coord-default {
+  color: var(--ink-3);
+  font-family: var(--mono);
+}
+
+.coord-actions {
+  padding-right: 0;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.coord-actions button {
+  height: 22px;
+  margin-left: 2px;
+  padding: 0 4px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--ink-2);
+  font-size: 8.5px;
+  cursor: pointer;
+}
+
+.coord-actions button:hover {
+  color: var(--accent);
+  border-color: rgba(83, 230, 203, 0.36);
+}
+
+.axis-table td:nth-child(3) b {
+  font-size: 11px;
+}
+
+.axis-table .is-delta {
+  color: var(--warn);
+  font-family: var(--mono);
+}
+
+.bar {
+  display: block;
+  height: 5px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: #0a1420;
+}
+
+.bar i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #2b6f7d, var(--accent));
+}
+
+.mini-title {
+  margin: 12px 0 6px;
+  color: var(--ink-3);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.chip {
+  padding: 3px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.025);
+  color: var(--ink-3);
+  font-size: 9px;
+}
+
+.chip.is-on {
+  border-color: rgba(83, 230, 203, 0.28);
+  background: rgba(83, 230, 203, 0.09);
+  color: #9df3e3;
+}
+
+/* ---- 日志 ---- */
+.console__log {
+  flex: 0 0 auto;
+  max-height: 106px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  background: #0a1219;
+}
+
+.log-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 12px;
+  color: var(--ink-3);
+  font-size: 9px;
+  letter-spacing: 0.06em;
+}
+
+.log-list {
+  max-height: 76px;
+  overflow-y: auto;
+  padding: 0 12px 8px;
+}
+
+.log-empty {
+  padding: 10px 0;
+  color: var(--ink-3);
+  font-size: 9px;
+}
+
+.log-row {
+  display: grid;
+  grid-template-columns: 54px minmax(0, 1fr);
+  gap: 6px;
+  padding: 3px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.035);
+  font-size: 9px;
+  line-height: 1.4;
+}
+
+.log-row time {
+  color: var(--ink-3);
+  font-family: var(--mono);
+  font-size: 8.5px;
+}
+
+.log-row b {
+  display: block;
+  color: #bcd4d8;
+  font-weight: 500;
+}
+
+.log-row small {
+  display: block;
+  overflow: hidden;
+  margin-top: 1px;
+  color: var(--ink-3);
+  font-family: var(--mono);
+  font-size: 8px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.log-row--success b {
+  color: var(--ok);
+}
+
+.log-row--request b {
+  color: #8cd8ff;
+}
+
+.log-row--error b {
+  color: var(--danger);
+}
+
+:deep(.spin) {
+  animation: arm-spin 0.9s linear infinite;
+}
+
+@keyframes arm-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (max-width: 1280px) {
+  .arm-console {
+    grid-template-columns: minmax(0, 1fr) 388px;
+  }
+
+  .jog-row {
+    grid-template-columns: 16px minmax(0, 74px) minmax(0, 1fr) 40px minmax(0, 1fr);
+  }
+
+  .jog-btn {
+    font-size: 8px;
+  }
+}
+
+@media (max-width: 1020px) {
+  .arm-console {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 340px minmax(0, 1fr);
+    height: auto;
+    min-height: 0;
+  }
+
+  .stage {
+    min-height: 340px;
+  }
+
+  .console {
+    border-left: 0;
+    border-top: 1px solid rgba(111, 197, 255, 0.12);
+  }
+
+  .console__body {
+    max-height: 520px;
+  }
+}
+
+@media (max-width: 620px) {
+  .step-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .console__status {
+    flex-wrap: wrap;
+  }
+
+  .stage__hud {
+    max-width: calc(100% - 30px);
+    top: 10px;
+    left: 10px;
+  }
+
+  .stage__views {
+    top: auto;
+    right: 10px;
+    bottom: 10px;
+  }
+
+  .stage__hint {
+    display: none;
+  }
+}
 </style>

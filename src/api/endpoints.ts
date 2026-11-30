@@ -3,9 +3,12 @@ import { camMockEnabled, MOCK_CAMERAS } from './mock'
 import type {
   ApiResult,
   AxisError,
+  AxisPositionItem,
   CameraConfigPayload,
   CameraInfo,
   DebugPayload,
+  InitialPositionItem,
+  JobDebugPayload,
   MqttConfig,
   MqttConfigPayload,
   PlcConfig,
@@ -217,11 +220,54 @@ export async function stepDebug(payload: DebugPayload): Promise<ApiResult<Record
   return response
 }
 
-export async function jobDebug(): Promise<ApiResult> {
-  const payload = await call<unknown>('/api/jobDebug', json({}))
-  if (payload === undefined) return { code: 1, msg: '请求已提交' }
-  unwrap(payload)
-  return payload as ApiResult
+export async function jobDebug(payload: JobDebugPayload): Promise<ApiResult> {
+  const response = await call<unknown>('/api/jobDebug', json(payload))
+  if (response === undefined) return { code: 1, msg: '请求已提交' }
+  return unwrap<ApiResult>(response) ?? { code: 1, msg: '请求已提交' }
+}
+
+/** getAxisPosition 文档成功示例为 code=0，需与 code=1 一并兼容 */
+export async function fetchAxisPositions(): Promise<AxisPositionItem[]> {
+  const payload = await call<unknown>('/api/getAxisPosition', { method: 'GET' })
+  if (!payload) throw new Error('接口未返回轴坐标')
+  const record = payload as Record<string, unknown>
+  if (typeof record.code === 'number' && record.code !== 1 && record.code !== 0) {
+    throw new Error(typeof record.msg === 'string' && record.msg ? record.msg : `getAxisPosition 返回 code=${record.code}`)
+  }
+  const list = Array.isArray(record.data) ? record.data : Array.isArray(payload) ? payload : []
+  return list
+    .map((row) => {
+      const item = (row ?? {}) as Record<string, unknown>
+      return { num: Number(item.num), position: String(item.position ?? '') }
+    })
+    .filter((item) => Number.isFinite(item.num) && item.num >= 0 && item.num <= 7 && item.position !== '' && Number.isFinite(Number(item.position)))
+}
+
+export async function fetchInitialPositions(): Promise<InitialPositionItem[]> {
+  const payload = await call<unknown>('/api/getInitialPosition', { method: 'GET' })
+  const data = unwrap<unknown>(payload)
+  if (!Array.isArray(data)) return []
+  /** 设备会重复下发同一批坐标，按 id 去重后再交给界面 */
+  const seen = new Set<string>()
+  const list: InitialPositionItem[] = []
+  for (const row of data) {
+    const item = (row ?? {}) as Record<string, unknown>
+    const id = String(item.id ?? '')
+    if (id && seen.has(id)) continue
+    if (id) seen.add(id)
+    list.push({
+      name: String(item.name ?? '未命名坐标'),
+      realPosition: String(item.realPosition ?? ''),
+      defaultPosition: String(item.defaultPosition ?? ''),
+      id,
+    })
+  }
+  return list
+}
+
+export async function saveInitialPosition(id: string, realPosition: string): Promise<void> {
+  const response = await call<ApiResult>('/api/setInitialPosition', json({ realPosition, id }))
+  unwrap(response)
 }
 
 /** 文档仅给出路径，响应字段未定义；保留原始 JSON 供调试查看。 */

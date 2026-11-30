@@ -135,6 +135,27 @@ export interface DebugPayload {
   data: Record<string, unknown>
 }
 
+/** POST /api/jobDebug：单轴点动使能与方向 */
+export interface JobDebugPayload {
+  num: number
+  enable: boolean
+  direction: number
+}
+
+/** GET /api/getAxisPosition 的 data 元素 */
+export interface AxisPositionItem {
+  num: number
+  position: string
+}
+
+/** GET /api/getInitialPosition 的 data 元素 */
+export interface InitialPositionItem {
+  name: string
+  realPosition: string
+  defaultPosition: string
+  id: string
+}
+
 export interface StreamResult {
   id: number
   result: number | boolean

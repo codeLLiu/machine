@@ -100,13 +100,13 @@ const routes: RouteRecordRaw[] = [
         path: 'debug/module',
         name: 'debug-module',
         component: () => import('@/views/DebugView.vue'),
-        meta: { title: '模块调试' },
+        meta: { title: '模块调试', debugTab: 'step' },
       },
       {
         path: 'debug/jog',
         name: 'debug-jog',
-        component: () => import('@/views/JogDebugView.vue'),
-        meta: { title: '点动调试' },
+        component: () => import('@/views/DebugView.vue'),
+        meta: { title: '点动调试', debugTab: 'jog' },
       },
       {
         path: 'module-params',
