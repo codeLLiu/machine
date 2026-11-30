@@ -31,7 +31,7 @@ const confirmMeta = computed(() => {
       return {
         title: '重启软件',
         message: '机巢控制软件将重启，期间无法接收指令',
-        detail: '重启过程约 10–30 秒，视频推流会中断。',
+        detail: '重启过程约 10–30 秒，正在播放的视频会中断。',
         confirmText: '确认重启',
         danger: true,
       }

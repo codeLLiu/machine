@@ -77,6 +77,14 @@ interface SceneContext {
   raf: number
   last: number
   observer: ResizeObserver | null
+  cameraTween: {
+    fromPosition: THREE.Vector3
+    toPosition: THREE.Vector3
+    fromTarget: THREE.Vector3
+    toTarget: THREE.Vector3
+    start: number
+    duration: number
+  } | null
 }
 
 let ctx: SceneContext | null = null
@@ -532,6 +540,7 @@ function buildScene(host: HTMLDivElement): SceneContext {
     raf: 0,
     last: performance.now(),
     observer: null,
+    cameraTween: null,
   }
 }
 
@@ -679,6 +688,19 @@ function makeMarkerLabel(text: string): THREE.Sprite {
 }
 
 /* ---------------- 视角 ---------------- */
+function tweenCamera(position: THREE.Vector3, target: THREE.Vector3, duration = 700): void {
+  const c = ctx
+  if (!c) return
+  c.cameraTween = {
+    fromPosition: c.camera.position.clone(),
+    toPosition: position.clone(),
+    fromTarget: c.controls.target.clone(),
+    toTarget: target.clone(),
+    start: performance.now(),
+    duration,
+  }
+}
+
 function setView(view: SceneView): void {
   const c = ctx
   if (!c) return
@@ -688,12 +710,27 @@ function setView(view: SceneView): void {
     front: [[0, 2.6, 9.2], [0, 1.2, 0]],
   }
   const [position, target] = presets[view]
-  c.camera.position.set(position[0], position[1], position[2])
-  c.controls.target.set(target[0], target[1], target[2])
-  c.controls.update()
+  tweenCamera(
+    new THREE.Vector3(position[0], position[1], position[2]),
+    new THREE.Vector3(target[0], target[1], target[2]),
+  )
 }
 
-defineExpose({ setView })
+function focusOn(x: number, y: number): void {
+  const worldX = mapX(x)
+  const worldZ = mapDepth(y)
+  const focus = new THREE.Vector3(worldX * 0.78, 1.15, worldZ * 0.78)
+  const direction = new THREE.Vector3(
+    worldX > 0.25 ? -0.58 : 0.58,
+    1.05,
+    worldZ > 0.25 ? -0.82 : 0.82,
+  ).normalize()
+  const distance = 9.8
+  const position = focus.clone().addScaledVector(direction, distance)
+  tweenCamera(position, focus)
+}
+
+defineExpose({ setView, focusOn })
 
 /* ---------------- 生命周期 ---------------- */
 function resize(): void {
@@ -713,6 +750,14 @@ function loop(now: number): void {
   if (!c) return
   const dt = Math.min(0.05, (now - c.last) / 1000)
   c.last = now
+  if (c.cameraTween) {
+    const tween = c.cameraTween
+    const progress = Math.min(1, (now - tween.start) / tween.duration)
+    const eased = 1 - Math.pow(1 - progress, 3)
+    c.camera.position.lerpVectors(tween.fromPosition, tween.toPosition, eased)
+    c.controls.target.lerpVectors(tween.fromTarget, tween.toTarget, eased)
+    if (progress >= 1) c.cameraTween = null
+  }
   syncScene(dt)
   c.controls.update()
   c.renderer.render(c.scene, c.camera)
@@ -723,6 +768,9 @@ onMounted(() => {
   const host = hostEl.value
   if (!host) return
   ctx = buildScene(host)
+  ctx.controls.addEventListener('start', () => {
+    if (ctx) ctx.cameraTween = null
+  })
   rebuildMarkers()
   resize()
   ctx.observer = new ResizeObserver(resize)

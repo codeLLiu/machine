@@ -48,10 +48,10 @@ New-Item -ItemType Junction -Path C:\nvm4w\nodejs -Target D:\nvm\v22.23.4
 | 路由 | 页面 | 核心内容 |
 | --- | --- | --- |
 | `/overview` | 机巢态势 | 4 张实时指标卡（数值滚动补间）+ **SVG 机巢剖面图** + 环境监测 + 6 项子系统状态 + 6 轴伺服状态 |
-| `/monitor` | 视频监控 | 三路摄像头画面卡（推流时为 LIVE HUD + 扫描线动效）、单路/全部推流与停流、RTSP 地址复制、通道清单表 |
+| `/monitor` | 视频监控 | 三路摄像头画面卡（视频播放时为 LIVE HUD + 扫描线动效）、单路/全部启动视频与停止视频、RTSP 地址复制、通道清单表 |
 | `/config/plc` | PLC 配置 | 通讯参数与连接自检 |
 | `/config/mqtt` | MQTT 接入 | Broker 连接、协议/QoS、身份认证、SSL 双向证书与发布前校验 |
-| `/config/camera` | 摄像头 | 视频通道、推流控制与 RTSP 地址 |
+| `/config/camera` | 摄像头 | 视频通道、视频启停、推流配置与 RTSP 地址 |
 | `/debug` | 调试诊断 | 三个工作区：**模块调试**（13 个模块 / 组合模块、位置预设、速度与模式、执行与停止、24 路信号矩阵、日志过滤）、**寄存器读写**、**系统与诊断** |
 
 设计语言（v4 · FlowHub）：浅蓝渐变背景 + 悬浮玻璃侧栏 + 18px 圆角白卡，页面统一大标题、面包屑、
@@ -89,8 +89,8 @@ src/
 | 运行状态 | `GET /api/getRunStatus`、`GET /api/getPlcErr` |
 | 设备控制 | `POST /api/functionDebug` |
 | PLC | `POST /api/getPlc`、`POST /api/savePlc` |
-| MQTT | `GET /api/getMqtt`、`POST /api/setMqtt`、`POST /api/uploadCert` |
-| 摄像头 | `POST /api/getCamera`、`POST /api/saveCamera`、`POST /api/startStream`、`POST /api/stopStream` |
+| MQTT | `GET /api/getMqtt`、`POST /api/setMqtt`、`POST /api/uploadCert`；设备 ID 由 `GET /api/getSystem` 提供 |
+| 摄像头 | `GET /api/getCamera`（读取配置）、`POST /api/setCamera`（推流启停配置）、`POST /api/startStream`（启动视频）、`POST /api/stopStream`（停止视频） |
 | 调试 | `POST /api/testRead`、`POST /api/testWrite`、`POST /api/setSystem`、`POST /api/reboot` |
 
 配置方式（`vite.config.ts` 已内置代理，避免跨域）：
@@ -99,11 +99,11 @@ src/
 # .env.local
 VITE_API_TARGET=http://192.168.12.1:7810   # 机巢设备地址，默认值同左
 VITE_API_BASE=                              # 同源代理时留空
-VITE_USE_MOCK=1                             # 强制使用演示数据（无设备时）
+VITE_CAMERA_MOCK=1                         # 摄像头接口使用演示数据（无设备时）
 ```
 
-降级逻辑：请求超时 2.5s 或网络不可达 → 自动切 mock 并在顶栏显示「演示数据」标记；
-业务错误（HTTP 非 2xx / `code !== 1`）不降级，直接 toast 提示，避免掩盖真实故障。
+请求超时 8000ms 或网络不可达时直接 toast 提示；业务错误（HTTP 非 2xx / `code !== 1`）直接 toast 提示。
+摄像头接口仅在 `VITE_CAMERA_MOCK=1` 时使用演示数据，不自动降级。
 
 ## 约定
 

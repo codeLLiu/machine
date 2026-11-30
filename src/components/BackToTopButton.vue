@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import AppIcon from '@/components/AppIcon.vue'
 
 interface Props {
@@ -17,58 +17,101 @@ const props = withDefaults(defineProps<Props>(), {
 })
 
 const visible = ref(false)
+const anchorRef = ref<HTMLElement | null>(null)
+let scrollTargets: (HTMLElement | Window)[] = []
+let detachListeners: (() => void)[] = []
 
-function scrollContainer(): HTMLElement | Window {
-  if (!props.scrollTarget) return window
-  return document.querySelector<HTMLElement>(props.scrollTarget) ?? window
-}
-
-function scrollTop(): number {
-  const target = scrollContainer()
+function getScrollTop(target: HTMLElement | Window): number {
   return target instanceof Window ? target.scrollY : target.scrollTop
 }
 
+function isScrollable(element: HTMLElement): boolean {
+  const overflowY = getComputedStyle(element).overflowY
+  return (overflowY === 'auto' || overflowY === 'scroll' || overflowY === 'overlay')
+    && element.scrollHeight > element.clientHeight
+}
+
+function findScrollTargets(): (HTMLElement | Window)[] {
+  const targets: (HTMLElement | Window)[] = [window]
+  if (props.scrollTarget) {
+    const explicit = document.querySelector<HTMLElement>(props.scrollTarget)
+    if (explicit) targets.unshift(explicit)
+  }
+
+  let element = anchorRef.value?.parentElement ?? null
+  while (element) {
+    if (isScrollable(element) || element.scrollTop > 0) targets.push(element)
+    element = element.parentElement
+  }
+  return [...new Set(targets)]
+}
+
 function updateVisibility(): void {
-  visible.value = scrollTop() > props.threshold
+  const scrollTop = Math.max(...scrollTargets.map(getScrollTop), 0)
+  visible.value = scrollTop > props.threshold
 }
 
 function scrollToTop(): void {
-  const target = scrollContainer()
-  if (target instanceof Window) {
-    target.scrollTo({ top: 0, behavior: 'smooth' })
-    return
-  }
-  target.scrollTo({ top: 0, behavior: 'smooth' })
+  scrollTargets.forEach((target) => {
+    if (getScrollTop(target) > 0) target.scrollTo({ top: 0, behavior: 'smooth' })
+  })
+  visible.value = false
 }
 
-onMounted(() => {
+function attachScrollListener(target: HTMLElement | Window): void {
+  const options: AddEventListenerOptions = { passive: true }
+  target.addEventListener('scroll', updateVisibility, options)
+  detachListeners.push(() => target.removeEventListener('scroll', updateVisibility, options))
+}
+
+function syncScrollListeners(): void {
+  detachListeners.forEach((detach) => detach())
+  detachListeners = []
+  scrollTargets = findScrollTargets()
+  scrollTargets.forEach(attachScrollListener)
   updateVisibility()
-  const target = scrollContainer()
-  target.addEventListener('scroll', updateVisibility, { passive: true })
+}
+
+function onResize(): void {
+  syncScrollListeners()
+}
+
+onMounted(async () => {
+  await nextTick()
+  syncScrollListeners()
+  window.addEventListener('resize', onResize, { passive: true })
 })
 
 onBeforeUnmount(() => {
-  scrollContainer().removeEventListener('scroll', updateVisibility)
+  detachListeners.forEach((detach) => detach())
+  detachListeners = []
+  window.removeEventListener('resize', onResize)
 })
 </script>
 
 <template>
-  <Transition name="back-to-top">
-    <button
-      v-if="visible"
-      class="back-to-top"
-      :style="{ bottom: `${bottom}px`, right: `${right}px` }"
-      type="button"
-      aria-label="回到顶部"
-      title="回到顶部"
-      @click="scrollToTop"
-    >
-      <AppIcon name="chevronUp" :size="20" />
-    </button>
-  </Transition>
+  <div ref="anchorRef" class="back-to-top-anchor">
+    <Transition name="back-to-top">
+      <button
+        v-if="visible"
+        class="back-to-top"
+        :style="{ bottom: `${bottom}px`, right: `${right}px` }"
+        type="button"
+        aria-label="回到顶部"
+        title="回到顶部"
+        @click="scrollToTop"
+      >
+        <AppIcon name="chevronUp" :size="20" />
+      </button>
+    </Transition>
+  </div>
 </template>
 
 <style scoped>
+.back-to-top-anchor {
+  display: contents;
+}
+
 .back-to-top {
   position: fixed;
   z-index: 30;

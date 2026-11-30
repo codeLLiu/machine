@@ -6,6 +6,11 @@ import { appMenu } from '@/router/menu'
 import { useAppStore } from '@/stores/app'
 import { useNestStore } from '@/stores/nest'
 import sidebarWave from '@/assets/images/sidebar_bottom_wave.png'
+import asideBrand from '@/assets/images/aside_brand.png'
+import asideConfig from '@/assets/images/aside_config.png'
+import asideCube from '@/assets/images/aside_cube.png'
+import asideGear from '@/assets/images/aside_gear.png'
+import asideHome from '@/assets/images/aside_home.png'
 
 interface SidebarItem {
   label: string
@@ -50,6 +55,13 @@ onBeforeUnmount(() => {
 })
 
 const iconOnly = computed(() => appStore.sidebarCollapsed && !isMobile.value)
+const debugDark = computed(() => route.name === 'debug-module')
+
+const darkIcons: Record<string, string> = {
+  homeSolid: asideHome,
+  configSolid: asideConfig,
+  gearSolid: asideGear,
+}
 
 function groupItems(entry: SidebarGroup): SidebarItem[] {
   return entry.items ?? []
@@ -69,10 +81,18 @@ function handleSubNavClick(name: string): void {
     void nestStore.refreshCameras()
   }
 }
+
+function darkIcon(name: string): string | undefined {
+  return darkIcons[name]
+}
 </script>
 
 <template>
-  <aside class="sidebar" :class="{ 'is-mini': iconOnly }" aria-label="主导航">
+  <aside
+    class="sidebar"
+    :class="{ 'is-mini': iconOnly, 'is-debug-dark': debugDark }"
+    aria-label="主导航"
+  >
     <div class="brand">
       <svg class="brand__logo" viewBox="0 0 40 40" aria-hidden="true">
         <path d="M20 2 35 10.5v19L20 38 5 29.5v-19z" fill="#2f6bff" />
@@ -81,6 +101,7 @@ function handleSubNavClick(name: string): void {
         <path d="M20 10 27 14v8l-7 5-7-5v-8z" fill="#dceaff" />
         <path d="M20 15 24 17.5v4L20 24l-4-2.5v-4z" fill="#ffffff" />
       </svg>
+      <img class="brand__dark-logo" :src="asideBrand" alt="" aria-hidden="true" />
       <div class="brand__text">
         <div class="brand__name">机巢</div>
         <div class="brand__sub">Machine Nest</div>
@@ -107,6 +128,13 @@ function handleSubNavClick(name: string): void {
           :title="iconOnly ? entry.label : undefined"
           @click="appStore.closeMobileNav()"
         >
+          <img
+            v-if="debugDark && darkIcon(entry.icon)"
+            class="nav-item__dark-icon"
+            :src="darkIcon(entry.icon)"
+            alt=""
+            aria-hidden="true"
+          />
           <svg v-if="entry.icon === 'homeSolid'" class="nav-item__icon" viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">
             <path d="M2.8 10.4 12 3l9.2 7.4V20a1 1 0 0 1-1 1H3.8a1 1 0 0 1-1-1z" fill="currentColor" />
             <rect x="10" y="14" width="4" height="7" rx="1" fill="#eaf3ff" />
@@ -122,6 +150,13 @@ function handleSubNavClick(name: string): void {
             :title="iconOnly ? entry.label : undefined"
             @click="toggleGroup(entry.label)"
           >
+            <img
+              v-if="debugDark && darkIcon(entry.icon)"
+              class="nav-group__dark-icon"
+              :src="darkIcon(entry.icon)"
+              alt=""
+              aria-hidden="true"
+            />
             <svg v-if="entry.icon === 'configSolid'" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
               <rect x="2.5" y="4.5" width="14" height="13" rx="3" fill="#3567cf" />
               <circle cx="17.2" cy="17" r="4.6" fill="#3567cf" />
@@ -149,6 +184,13 @@ function handleSubNavClick(name: string): void {
               :title="iconOnly ? item.label : undefined"
               @click="handleSubNavClick(item.route)"
             >
+              <img
+                v-if="debugDark && item.route === 'debug-module'"
+                class="nav-sub__dark-icon"
+                :src="asideCube"
+                alt=""
+                aria-hidden="true"
+              />
               <svg v-if="item.icon === 'stack'" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
                 <path d="M4 5h16v5H4zM4 13h16v5H4z" fill="#b9cdf0" />
                 <path d="M7 7.5h6M7 15.5h6" stroke="#fff" stroke-width="1.2" stroke-linecap="round" />
@@ -162,6 +204,7 @@ function handleSubNavClick(name: string): void {
     </nav>
 
     <img class="sidebar__wave" :src="sidebarWave" alt="" aria-hidden="true" />
+    <div class="sidebar__dark-wave" aria-hidden="true"></div>
   </aside>
 </template>
 
@@ -193,6 +236,14 @@ function handleSubNavClick(name: string): void {
   width: 100%;
   pointer-events: none;
   user-select: none;
+}
+
+.brand__dark-logo,
+.nav-item__dark-icon,
+.nav-group__dark-icon,
+.nav-sub__dark-icon,
+.sidebar__dark-wave {
+  display: none;
 }
 
 .brand {
@@ -446,6 +497,239 @@ function handleSubNavClick(name: string): void {
 
   .brand__collapse {
     display: none;
+  }
+}
+
+/* 单步调试页：深青导航皮肤，其他路由仍使用原浅色皮肤 */
+.sidebar.is-debug-dark {
+  background: linear-gradient(180deg, #091722 0%, #0b1e2b 58%, #0b1d2a 100%);
+  border-right: 1px solid rgba(61, 165, 171, 0.22);
+  box-shadow: 10px 0 34px rgba(1, 8, 14, 0.28);
+}
+
+.sidebar.is-debug-dark::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 20% 8%, rgba(42, 233, 205, 0.09), transparent 28%),
+    linear-gradient(90deg, rgba(12, 35, 47, 0.2), transparent 65%);
+}
+
+.sidebar.is-debug-dark .sidebar__wave {
+  display: none;
+}
+
+.sidebar.is-debug-dark .sidebar__dark-wave {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 158px;
+  display: block;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.sidebar.is-debug-dark .sidebar__dark-wave::before,
+.sidebar.is-debug-dark .sidebar__dark-wave::after {
+  content: '';
+  position: absolute;
+  left: -22%;
+  width: 150%;
+  height: 118px;
+  border-radius: 50% 48% 0 0;
+  transform: rotate(-8deg);
+  background: linear-gradient(180deg, rgba(14, 74, 74, 0.72), rgba(8, 36, 45, 0.35));
+}
+
+.sidebar.is-debug-dark .sidebar__dark-wave::before {
+  bottom: 10px;
+}
+
+.sidebar.is-debug-dark .sidebar__dark-wave::after {
+  left: 12%;
+  bottom: -15px;
+  height: 104px;
+  transform: rotate(9deg);
+  background: linear-gradient(180deg, rgba(13, 91, 85, 0.55), rgba(7, 32, 40, 0.42));
+}
+
+.sidebar.is-debug-dark .brand__logo {
+  display: none;
+}
+
+.sidebar.is-debug-dark .brand__dark-logo {
+  display: block;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  object-fit: contain;
+  filter: drop-shadow(0 0 9px rgba(46, 238, 211, 0.35));
+}
+
+.sidebar.is-debug-dark .brand__name {
+  color: #f3fbff;
+}
+
+.sidebar.is-debug-dark .brand__sub {
+  color: #a4b7d7;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+}
+
+.sidebar.is-debug-dark .brand__collapse {
+  border-color: rgba(92, 126, 158, 0.5);
+  background: rgba(10, 30, 42, 0.9);
+  color: #b8cce4;
+  box-shadow: inset 0 0 12px rgba(52, 177, 181, 0.08);
+}
+
+.sidebar.is-debug-dark .brand__collapse:hover {
+  color: #55f4dc;
+  border-color: rgba(65, 232, 206, 0.7);
+}
+
+.sidebar.is-debug-dark .side-nav {
+  padding-bottom: 170px;
+}
+
+.sidebar.is-debug-dark .side-nav > * + * {
+  border-top: 1px solid rgba(94, 126, 151, 0.22);
+  padding-top: 16px;
+}
+
+.sidebar.is-debug-dark .nav-item,
+.sidebar.is-debug-dark .nav-group__head {
+  color: #e7f2ff;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.sidebar.is-debug-dark .nav-item__icon,
+.sidebar.is-debug-dark .nav-group__head > svg:first-child,
+.sidebar.is-debug-dark .nav-group__arrow {
+  color: #b8c9eb;
+}
+
+.sidebar.is-debug-dark .nav-item__dark-icon + svg,
+.sidebar.is-debug-dark .nav-group__dark-icon + svg,
+.sidebar.is-debug-dark .nav-sub__dark-icon + svg,
+.sidebar.is-debug-dark .nav-group__dark-icon + svg + svg {
+  display: none;
+}
+
+.sidebar.is-debug-dark .nav-item__dark-icon,
+.sidebar.is-debug-dark .nav-group__dark-icon {
+  display: block;
+  width: 26px;
+  height: 26px;
+  flex: 0 0 26px;
+  object-fit: contain;
+  filter: drop-shadow(0 0 7px rgba(46, 238, 211, 0.3));
+}
+
+.sidebar.is-debug-dark .nav-item,
+.sidebar.is-debug-dark .nav-group__head {
+  gap: 9px;
+}
+
+.sidebar.is-debug-dark .nav-group__arrow {
+  display: block;
+  color: #b8c9eb;
+}
+
+.sidebar.is-debug-dark .nav-item--active {
+  background: linear-gradient(100deg, rgba(20, 105, 99, 0.75), rgba(13, 55, 62, 0.5));
+  color: #4cf5d9;
+  box-shadow: inset 0 0 0 1px rgba(57, 229, 202, 0.32);
+}
+
+.sidebar.is-debug-dark .nav-item--active .nav-item__icon {
+  color: #4cf5d9;
+}
+
+.sidebar.is-debug-dark .nav-group__items {
+  padding: 12px 0 0 20px;
+}
+
+.sidebar.is-debug-dark .nav-sub {
+  color: #a9bcda;
+  font-size: 14px;
+  font-weight: 550;
+}
+
+.sidebar.is-debug-dark .nav-sub svg {
+  color: #a9bcda;
+  opacity: 0.9;
+}
+
+.sidebar.is-debug-dark .nav-sub:hover {
+  color: #dff9ff;
+  background: rgba(35, 89, 99, 0.35);
+}
+
+.sidebar.is-debug-dark .nav-sub--active,
+.sidebar.is-debug-dark .nav-sub--active:hover {
+  height: 52px;
+  border: 1px solid rgba(60, 223, 199, 0.72);
+  background: linear-gradient(100deg, rgba(17, 87, 81, 0.82), rgba(12, 48, 56, 0.76));
+  color: #4ff7db;
+  box-shadow: 0 0 16px rgba(23, 191, 172, 0.12), inset 0 0 18px rgba(30, 147, 136, 0.12);
+}
+
+.sidebar.is-debug-dark .nav-sub__dark-icon {
+  display: block;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  object-fit: contain;
+  filter: drop-shadow(0 0 8px rgba(46, 238, 211, 0.45));
+}
+
+.sidebar.is-debug-dark .nav-sub--active {
+  gap: 12px;
+}
+
+.sidebar.is-debug-dark.is-mini .side-nav {
+  padding-bottom: 170px;
+}
+
+.sidebar.is-debug-dark.is-mini .side-nav > * + * {
+  padding-top: 10px;
+}
+
+.sidebar.is-debug-dark.is-mini .nav-group {
+  border-bottom-color: rgba(94, 126, 151, 0.22);
+}
+
+.sidebar.is-debug-dark.is-mini .brand__dark-logo {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+}
+
+.sidebar.is-debug-dark.is-mini .nav-item__dark-icon,
+.sidebar.is-debug-dark.is-mini .nav-group__dark-icon {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+}
+
+.sidebar.is-debug-dark.is-mini .nav-sub__dark-icon {
+  width: 26px;
+  height: 26px;
+  flex: 0 0 26px;
+}
+
+@media (max-width: 900px) {
+  .sidebar.is-debug-dark {
+    transform: translateX(-100%);
+  }
+
+  .sidebar.is-debug-dark.is-open {
+    transform: none;
   }
 }
 </style>

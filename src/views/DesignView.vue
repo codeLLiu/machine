@@ -215,7 +215,7 @@ const spacing = [4, 8, 12, 16, 20, 24, 32]
             <tbody>
               <tr>
                 <td>舱内云台 01</td>
-                <td><span class="tag tag--success">推流中</span></td>
+                <td><span class="tag tag--success">视频中</span></td>
                 <td class="mono">1080P / 4Mbps</td>
               </tr>
               <tr>

@@ -28,7 +28,7 @@
       "status": "developing",
       "folderId": 91758701,
       "moduleId": 8255496,
-      "updatedAt": "2026-09-14T06:33:52.000Z",
+      "updatedAt": "2026-09-14T06:33:52Z",
       "description": "",
       "operationId": "",
       "tags": [],
@@ -138,7 +138,7 @@
       "status": "developing",
       "folderId": 91758701,
       "moduleId": 8255496,
-      "updatedAt": "2026-09-10T03:09:00.000Z",
+      "updatedAt": "2026-09-10T03:09:00Z",
       "description": "",
       "operationId": "",
       "tags": [],
@@ -223,7 +223,7 @@
       "status": "developing",
       "folderId": 91758701,
       "moduleId": 8255496,
-      "updatedAt": "2026-11-25T02:45:00.000Z",
+      "updatedAt": "2026-11-25T02:45:00Z",
       "description": "# cmd:\n1、流程类的：\n```js\n    \"requestLand\" - 停机坪升起（无飞机）√\n    \"takeoffClosing\" - 停机坪下降 (无飞机) √\n    \"requestTakeoff\" - 停机坪升起松开起落架(有飞机) √\n    \"requestLandClose\" - 归中并下降(有飞机) √\n```\n2、单独操作：\n```js\n    \"errRest\"  -  复位各个伺服器的错误代码(包含) √\n    \"replace\" - 换电池 √\n    \"undercartRelease\" - 停机坪起落架释放 √\n    \"undercartFixed\" -停机坪起落架固定 √ \n    \"power\" - 开关机一次 √\n    \"fingerOpen\" - 指尖打开 √\n    \"fingerClose\" - 指尖闭合 √\n    \"matchStart\" - 开始对频状态 √\n    \"rcOpen\" - 打开遥控器\n    \"rcClose\" - 关闭遥控器 \n    \"liveOff\" - 开启灯光\n   \"lightOff\" - 关闭灯光\n   \"uavPower\" - 无人机开/关机\n   \"liveOn\" - 开始推流\n   \"liveOff\" - 结束推流\n   \"clear\" - 清除错误\n   \"acOpen\" - 打开压缩机\n  \"acClose\" - 关闭压缩机\n```\n\n",
       "operationId": "",
       "tags": [],
@@ -320,7 +320,7 @@
       "status": "developing",
       "folderId": 91758701,
       "moduleId": 8255496,
-      "updatedAt": "2026-11-19T10:06:42.000Z",
+      "updatedAt": "2026-11-19T10:06:42Z",
       "description": "",
       "operationId": "",
       "tags": [],
@@ -347,9 +347,6 @@
             "data": {
               "type": "object",
               "properties": {
-                "deviceId": {
-                  "type": "string"
-                },
                 "host": {
                   "type": "array",
                   "items": {
@@ -521,7 +518,6 @@
                 }
               },
               "required": [
-                "deviceId",
                 "host",
                 "addr",
                 "port",
@@ -536,7 +532,6 @@
                 "ssl"
               ],
               "x-apifox-orders": [
-                "deviceId",
                 "host",
                 "addr",
                 "port",
@@ -568,7 +563,7 @@
         "examples": [
           {
             "mediaType": "application/json",
-            "value": "{\r\n    \"code\": 1,\r\n    \"msg\": \"\",\r\n    \"data\": {\r\n        \"deviceId\": \"JBYUAD-8AF33CB25E899\",\r\n        \"host\": [\r\n            {\r\n                \"num\": 0,\r\n                \"text\": \"mqtts://\",\r\n                \"isSelect\": 1\r\n            },\r\n            {\r\n                \"num\": 1,\r\n                \"text\": \"mqtt://\",\r\n                \"isSelect\": 0\r\n            }\r\n        ],\r\n        \"addr\": \"192.168.1.10\",\r\n        \"port\": 1883,\r\n        \"clientId\": \"JBYUAD-8AF33CB25E899\",\r\n        \"qos\": [\r\n            {\r\n                \"num\": 0,\r\n                \"text\": \"QOS 0\",\r\n                \"isSelect\": 0\r\n            },\r\n            {\r\n                \"num\": 1,\r\n                \"text\": \"QOS 1\",\r\n                \"isSelect\": 0\r\n            },\r\n            {\r\n                \"num\": 2,\r\n                \"text\": \"QOS 2\",\r\n                \"isSelect\": 1\r\n            }\r\n        ],\r\n        \"keepalive\": 10,\r\n        \"serverId\": \"server12345678\",\r\n        \"user\": \"admin\",\r\n        \"passwd\": \"J100y@ups.2025\",\r\n        \"ver\": [\r\n            {\r\n                \"num\": 0,\r\n                \"text\": \"3.1.1\",\r\n                \"isSelect\": 1\r\n            },\r\n            {\r\n                \"num\": 1,\r\n                \"text\": \"5.0\",\r\n                \"isSelect\": 0\r\n            }\r\n        ],\r\n        \"cert\": {\r\n            \"caFile\": \"ca-cert.pem\",\r\n            \"certFile\": \"client-cert.pem\",\r\n            \"keyFile\": \"client-key.pem\"\r\n        },\r\n        \"ssl\": {\r\n            \"enable\": 1,\r\n            \"list\": [\r\n                {\r\n                    \"num\": 0,\r\n                    \"text\": \"不认证\",\r\n                    \"isSelect\": 0\r\n                },\r\n                {\r\n                    \"num\": 1,\r\n                    \"text\": \"服务器认证\",\r\n                    \"isSelect\": 0\r\n                },\r\n                {\r\n                    \"num\": 2,\r\n                    \"text\": \"双向认证\",\r\n                    \"isSelect\": 1\r\n                }\r\n            ]\r\n        }\r\n    }\r\n}",
+            "value": "{\"code\":1,\"msg\":\"\",\"data\":{\"host\":[{\"num\":0,\"text\":\"mqtts://\",\"isSelect\":1},{\"num\":1,\"text\":\"mqtt://\",\"isSelect\":0}],\"addr\":\"192.168.1.10\",\"port\":1883,\"clientId\":\"JBYUAD-8AF33CB25E899\",\"qos\":[{\"num\":0,\"text\":\"QOS 0\",\"isSelect\":0},{\"num\":1,\"text\":\"QOS 1\",\"isSelect\":0},{\"num\":2,\"text\":\"QOS 2\",\"isSelect\":1}],\"keepalive\":10,\"serverId\":\"server12345678\",\"user\":\"admin\",\"passwd\":\"J100y@ups.2025\",\"ver\":[{\"num\":0,\"text\":\"3.1.1\",\"isSelect\":1},{\"num\":1,\"text\":\"5.0\",\"isSelect\":0}],\"cert\":{\"caFile\":\"ca-cert.pem\",\"certFile\":\"client-cert.pem\",\"keyFile\":\"client-key.pem\"},\"ssl\":{\"enable\":1,\"list\":[{\"num\":0,\"text\":\"不认证\",\"isSelect\":0},{\"num\":1,\"text\":\"服务器认证\",\"isSelect\":0},{\"num\":2,\"text\":\"双向认证\",\"isSelect\":1}]}}}",
             "name": "示例 1"
           }
         ],
@@ -593,9 +588,6 @@
               "data": {
                 "type": "object",
                 "properties": {
-                  "deviceId": {
-                    "type": "string"
-                  },
                   "host": {
                     "type": "array",
                     "items": {
@@ -754,7 +746,6 @@
                   }
                 },
                 "required": [
-                  "deviceId",
                   "host",
                   "addr",
                   "port",
@@ -770,7 +761,6 @@
                   "sslEnable"
                 ],
                 "x-apifox-orders": [
-                  "deviceId",
                   "host",
                   "addr",
                   "port",
@@ -808,7 +798,7 @@
         {
           "name": "成功示例",
           "responseId": "193196260",
-          "data": "{\r\n    \"code\": 1,\r\n    \"msg\": \"\",\r\n    \"data\": {\r\n        \"deviceId\": \"JBYUAD-8AF33CB25E899\",\r\n        \"host\": [\r\n            {\r\n                \"num\": 0,\r\n                \"text\": \"mqtts://\",\r\n                \"isSelected\": 1\r\n            },\r\n            {\r\n                \"num\": 1,\r\n                \"text\": \"mqtt://\",\r\n                \"isSelected\": 0\r\n            }\r\n        ],\r\n        \"addr\": \"192.168.1.10\",\r\n        \"port\": 1883,\r\n        \"clientId\": \"JBYUAD-8AF33CB25E899\",\r\n        \"qos\": [\r\n            {\r\n                \"num\": 0,\r\n                \"text\": \"QOS 0\",\r\n                \"isSelected\": 0\r\n            },\r\n            {\r\n                \"num\": 1,\r\n                \"text\": \"QOS 1\",\r\n                \"isSelected\": 0\r\n            },\r\n            {\r\n                \"num\": 2,\r\n                \"text\": \"QOS 2\",\r\n                \"isSelected\": 1\r\n            }\r\n        ],\r\n        \"keepalive\": 10,\r\n        \"serverId\": \"server12345678\",\r\n        \"user\": \"admin\",\r\n        \"passwd\": \"J100y@ups.2025\",\r\n        \"ver\": [\r\n            {\r\n                \"num\": 0,\r\n                \"text\": \"3.1.1\",\r\n                \"isSelected\": 1\r\n            },\r\n            {\r\n                \"num\": 1,\r\n                \"text\": \"5.0\",\r\n                \"isSelected\": 0\r\n            }\r\n        ],\r\n        \"cert\": {\r\n            \"caFile\": \"ca-cert.pem\",\r\n            \"certFile\": \"client-cert.pem\",\r\n            \"keyFile\": \"client-key.pem\"\r\n        },\r\n        \"sslEnable\": 1,\r\n        \"ssl\": [\r\n            {\r\n                \"num\": 0,\r\n                \"text\": \"不认证\",\r\n                \"isSelected\": 0\r\n            },\r\n            {\r\n                \"num\": 1,\r\n                \"text\": \"服务器认证\",\r\n                \"isSelected\": 0\r\n            },\r\n            {\r\n                \"num\": 2,\r\n                \"text\": \"双向认证\",\r\n                \"isSelected\": 1\r\n            }\r\n        ]\r\n    }\r\n}",
+          "data": "{\"code\":1,\"msg\":\"\",\"data\":{\"host\":[{\"num\":0,\"text\":\"mqtts://\",\"isSelected\":1},{\"num\":1,\"text\":\"mqtt://\",\"isSelected\":0}],\"addr\":\"192.168.1.10\",\"port\":1883,\"clientId\":\"JBYUAD-8AF33CB25E899\",\"qos\":[{\"num\":0,\"text\":\"QOS 0\",\"isSelected\":0},{\"num\":1,\"text\":\"QOS 1\",\"isSelected\":0},{\"num\":2,\"text\":\"QOS 2\",\"isSelected\":1}],\"keepalive\":10,\"serverId\":\"server12345678\",\"user\":\"admin\",\"passwd\":\"J100y@ups.2025\",\"ver\":[{\"num\":0,\"text\":\"3.1.1\",\"isSelected\":1},{\"num\":1,\"text\":\"5.0\",\"isSelected\":0}],\"cert\":{\"caFile\":\"ca-cert.pem\",\"certFile\":\"client-cert.pem\",\"keyFile\":\"client-key.pem\"},\"sslEnable\":1,\"ssl\":[{\"num\":0,\"text\":\"不认证\",\"isSelected\":0},{\"num\":1,\"text\":\"服务器认证\",\"isSelected\":0},{\"num\":2,\"text\":\"双向认证\",\"isSelected\":1}]}}",
           "id": "01a161a2-fad1-72cb-838e-b6b9c66f964d"
         }
       ],
@@ -822,7 +812,7 @@
       "status": "developing",
       "folderId": 91758701,
       "moduleId": 8255496,
-      "updatedAt": "2026-11-19T10:06:57.000Z",
+      "updatedAt": "2026-11-19T10:06:57Z",
       "description": "",
       "operationId": "",
       "tags": [],
@@ -1119,7 +1109,7 @@
       "status": "developing",
       "folderId": 91758701,
       "moduleId": 8255496,
-      "updatedAt": "2026-10-23T02:38:20.000Z",
+      "updatedAt": "2026-10-23T02:38:20Z",
       "description": "",
       "operationId": "",
       "tags": [],
@@ -1209,7 +1199,7 @@
       "status": "developing",
       "folderId": 91758701,
       "moduleId": 8255496,
-      "updatedAt": "2026-10-23T02:15:08.000Z",
+      "updatedAt": "2026-10-23T02:15:08Z",
       "description": "",
       "operationId": "",
       "tags": [],
@@ -1305,7 +1295,7 @@
       "status": "developing",
       "folderId": 91758701,
       "moduleId": 8255496,
-      "updatedAt": "2026-11-16T06:57:07.000Z",
+      "updatedAt": "2026-11-16T06:57:07Z",
       "description": "",
       "operationId": "",
       "tags": [],
@@ -1430,7 +1420,7 @@
       "status": "developing",
       "folderId": 91758701,
       "moduleId": 8255496,
-      "updatedAt": "2026-11-09T02:27:33.000Z",
+      "updatedAt": "2026-11-09T02:27:33Z",
       "description": "",
       "operationId": "",
       "tags": [],
@@ -1517,7 +1507,7 @@
       "status": "developing",
       "folderId": 91758701,
       "moduleId": 8255496,
-      "updatedAt": "2026-11-20T06:51:21.000Z",
+      "updatedAt": "2026-11-20T06:51:21Z",
       "description": "",
       "operationId": "",
       "tags": [],
@@ -1795,7 +1785,7 @@
       "status": "developing",
       "folderId": 91758701,
       "moduleId": 8255496,
-      "updatedAt": "2026-10-29T02:39:35.000Z",
+      "updatedAt": "2026-10-29T02:39:35Z",
       "description": "",
       "operationId": "",
       "tags": [],
@@ -1918,7 +1908,7 @@
       "status": "developing",
       "folderId": 91758701,
       "moduleId": 8255496,
-      "updatedAt": "2026-10-19T03:12:55.000Z",
+      "updatedAt": "2026-10-19T03:12:55Z",
       "description": "",
       "operationId": "",
       "tags": [],
@@ -2016,7 +2006,7 @@
       "status": "developing",
       "folderId": 91758701,
       "moduleId": 8255496,
-      "updatedAt": "2026-10-23T09:59:35.000Z",
+      "updatedAt": "2026-10-23T09:59:35Z",
       "description": "",
       "operationId": "",
       "tags": [],
@@ -2098,7 +2088,7 @@
       "status": "developing",
       "folderId": 91758701,
       "moduleId": 8255496,
-      "updatedAt": "2026-10-27T08:16:54.000Z",
+      "updatedAt": "2026-10-27T08:16:54Z",
       "description": "",
       "operationId": "",
       "tags": [],
@@ -2167,7 +2157,7 @@
       "status": "developing",
       "folderId": 91758701,
       "moduleId": 8255496,
-      "updatedAt": "2026-10-26T07:44:31.000Z",
+      "updatedAt": "2026-10-26T07:44:31Z",
       "description": "",
       "operationId": "",
       "tags": [],
@@ -2291,7 +2281,7 @@
       "status": "developing",
       "folderId": 91758701,
       "moduleId": 8255496,
-      "updatedAt": "2026-10-26T02:21:41.000Z",
+      "updatedAt": "2026-10-26T02:21:41Z",
       "description": "",
       "operationId": "",
       "tags": [],
@@ -2404,7 +2394,7 @@
       "status": "developing",
       "folderId": 91758701,
       "moduleId": 8255496,
-      "updatedAt": "2026-11-25T03:37:40.000Z",
+      "updatedAt": "2026-11-25T03:37:40Z",
       "description": "支持的cmd列表：\n\n| cmd | 功能 |  前提条件  |\n| --- | --- | --- |\n| armToHome | 机械臂移动至Home点 | 如果不在原点，先回到工作原点 |\n| armHomeToZero  | 机械臂从Home点推出至工作区原点 | 机械臂要在home点 |\n| armWorkToZero | 机械臂从工作区回到工作区原点 | 机械臂在工作区 |\n| armToBattery1| 机械臂移动至电池仓1号位 | 如果不在原点，先回到工作原点 |\n| armToBattery2 | 机械臂移动至电池仓2号位 | 如果不在原点，先回到工作原点|\n| armToBattery3 | 机械臂移动至电池仓3号位 | 如果不在原点，先回到工作原点|\n| armToUav | 机械臂移动至M400上方 | 如果不在原点，先回到工作原点|\n| jawGrabFromBattSlot |夹爪下探抓起电池仓的电池 | 机械臂已经移动至电池仓上方 |\n| jawReleaseToBattSlot  | 夹爪下探放下电池到电池仓| 机械臂已经移动至电池仓上方 |\n| jawGrabFromUav |夹爪下探抓起M400的电池 | 机械臂已经移动至无人机上方 |\n| jawReleaseToUav | 夹爪下探放下电池到M400 | 机械臂已经移动至无人机上方 |\n| jawUavPower | 对M400电池按键键短按接长按3秒，开关机 |机械臂已经移动至无人机上方 |\n| jawUavMatch | 对M400电池按键长按5秒，对频 | 如果不在原点，先回到工作原点|\n| liftUp | 停机坪升起状态 | |\n| center| 进行一次归中 | 停机坪要停在上方了 |\n| Propeller |M400进行一次收桨 | 执行\"进行一次归中\"结束才能执行 |\n| jawRelease | 释放夹爪 |   |\n| jawFixed| 紧闭夹爪 |    |\n```\n",
       "operationId": "",
       "tags": [],
@@ -2510,7 +2500,7 @@
       "status": "developing",
       "folderId": 91758701,
       "moduleId": 8255496,
-      "updatedAt": "2026-11-16T08:54:38.000Z",
+      "updatedAt": "2026-11-16T08:54:38Z",
       "description": "# 点动模式涉及到更加详细的机械移动，每个轴的坐标请看  “批量获取轴坐标”\n命令列表解释如下：\n\n| 轴号 | 轴名称 | 方向解释 |  \n| --- | --- | --- | \n| 0  | 机械臂X轴 |  direction：-1-左移，1-右移(正向)  |  \n| 1  | 机械臂Y轴 |  direction：-1-后移，1-前移(正向)  |  \n| 2  | 机械臂Z轴 |  direction：-1-下移，1-上移(正向)  |  \n| 3  | 升降平台 |  direction：-1-下移，1-上移(正向)  |  \n| 4  | 归中X轴 |  direction：-1-向外，1-向内(正向)  | \n| 5 | 归中Y轴 | direction：-1-向外，1-向内(正向)  | \n| 6 | 收桨X轴 | direction：-1-向外，1-向内(正向)  | \n| 7 | 收桨Y轴 | direction：-1-向外，1-向内(正向)  | ",
       "operationId": "",
       "tags": [],
@@ -2592,7 +2582,7 @@
       "status": "developing",
       "folderId": 91758701,
       "moduleId": 8255496,
-      "updatedAt": "2026-11-19T09:45:55.000Z",
+      "updatedAt": "2026-11-19T09:45:55Z",
       "description": "",
       "operationId": "",
       "tags": [],
@@ -2688,7 +2678,7 @@
       "status": "developing",
       "folderId": 91758701,
       "moduleId": 8255496,
-      "updatedAt": "2026-11-16T03:48:51.000Z",
+      "updatedAt": "2026-11-16T03:48:51Z",
       "description": "",
       "operationId": "",
       "tags": [],
@@ -2780,7 +2770,7 @@
       "status": "developing",
       "folderId": 91758701,
       "moduleId": 8255496,
-      "updatedAt": "2026-11-19T08:36:04.000Z",
+      "updatedAt": "2026-11-19T08:36:04Z",
       "description": "清除错误码，会有 10 个轴可以清理，默认10个轴全部清除，提供一个 “一键清除错误码” 按钮即可，传入直接  []",
       "operationId": "",
       "tags": [],
@@ -2840,7 +2830,7 @@
       "status": "developing",
       "folderId": 91758701,
       "moduleId": 8255496,
-      "updatedAt": "2026-11-25T07:48:29.000Z",
+      "updatedAt": "2026-11-25T07:48:29Z",
       "description": "包含机巢操作、设置、调试的日志",
       "operationId": "",
       "tags": [],
@@ -3019,7 +3009,7 @@
       "status": "developing",
       "folderId": 91758701,
       "moduleId": 8255496,
-      "updatedAt": "2026-11-28T07:59:26.000Z",
+      "updatedAt": "2026-11-28T07:59:26Z",
       "description": "\n目前支持的初始化坐标，后续如有增加，将会继续，相关信息需要从api接口获取\n\n| 名称列表 |  |\n| --- | --- |\n| 电池仓1号位机械臂X轴 |  |\n| 电池仓2号位机械臂X轴 | |\n| 电池仓3号位机械臂X轴 | |\n| 电池仓机械臂Y轴 |  |\n| 电池仓机械臂Z轴 |  |\n| M400机械臂X轴 |  |\n| M400机械臂Y轴 |  |\n| M400机械臂Z轴 |  |\n| M400机械臂Z轴 |  |\n| 机身按钮机械臂X轴 |  |\n| 机身按钮机械臂Y轴 |  |\n| 机身按钮机械臂Z轴 |  |\n| 机身按钮抬起等待机械臂Z轴 |  |\n| 底部工作区机械臂原点X轴 |  |\n| 底部工作区机械臂原点Y轴 |  |\n| 底部工作区机械臂原点Z轴 |  |\n| 机械臂Home点X轴 |  |\n| 机械臂Home点Y轴 |  |\n| 机械臂Home点Z轴 |  |\n| 升降平台底部工作区默认 |  |\n| 升降平台顶部工作区默认 |  |\n| 升降平台归中工作区默认 |  |\n| 升降平台收桨工作区默认 |  |\n| 归中杆原点X轴 |  |\n| 归中杆原点Y轴 |  |\n| 归中第一中间点X轴 | |\n| 归中第一中间点Y轴 |  |\n| 归中第二中间点X轴 |  |\n| 归中第二中间点Y轴 |  |\n| 归中终点X轴 |  |\n| 归中终点Y轴 |  |\n| 收桨原点X轴 |  | \n| 收桨原点Y轴 |  |\n| 仓门完全打开 |  |\n| 仓门完全关闭 |  |",
       "operationId": "",
       "tags": [],
@@ -3127,7 +3117,7 @@
       "status": "developing",
       "folderId": 91758701,
       "moduleId": 8255496,
-      "updatedAt": "2026-11-28T08:01:46.000Z",
+      "updatedAt": "2026-11-28T08:01:46Z",
       "description": "",
       "operationId": "",
       "tags": [],

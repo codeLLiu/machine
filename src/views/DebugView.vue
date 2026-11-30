@@ -105,6 +105,8 @@ const pendingCommand = ref<ArmCommand | null>(null)
 const baseline = ref<number[] | null>(null)
 const drafts = ref<Record<string, string>>({})
 const logs = ref<ConsoleLog[]>([])
+const LOG_COLLAPSED_KEY = 'machine:debug-log-collapsed'
+const logCollapsed = ref(localStorage.getItem(LOG_COLLAPSED_KEY) === '1')
 
 let logSeed = 0
 let pollTimer = 0
@@ -180,6 +182,10 @@ function pushLog(type: ConsoleLog['type'], title: string, detail = ''): void {
     detail,
   })
   if (logs.value.length > 60) logs.value.pop()
+}
+
+function toggleLog(): void {
+  logCollapsed.value = !logCollapsed.value
 }
 
 function sleep(ms: number): Promise<void> {
@@ -315,9 +321,35 @@ function commandTarget(cmd: string): { x: number; y: number } | null {
       return { x: ARM_POSES.battery[2].x, y: ARM_POSES.battery[2].y }
     case 'armToUav':
       return { x: ARM_POSES.uav.x, y: ARM_POSES.uav.y }
+    case 'jawGrabFromBattSlot':
+    case 'jawReleaseToBattSlot': {
+      const nearest = ARM_POSES.battery.reduce((best, pose) => {
+        const distance = Math.hypot(pose.x - axes.value[0], pose.y - axes.value[1])
+        return !best || distance < best.distance ? { pose, distance } : best
+      }, null as { pose: { x: number; y: number; z: number }; distance: number } | null)
+      return nearest ? { x: nearest.pose.x, y: nearest.pose.y } : { x: ARM_POSES.battery[1].x, y: ARM_POSES.battery[1].y }
+    }
+    case 'jawGrabFromUav':
+    case 'jawReleaseToUav':
+    case 'jawUavPower':
+    case 'jawUavMatch':
+      return { x: ARM_POSES.uav.x, y: ARM_POSES.uav.y }
+    case 'liftUp':
+    case 'center':
+    case 'Propeller':
+      return { x: ARM_POSES.uav.x, y: ARM_POSES.uav.y }
+    case 'jawRelease':
+    case 'jawFixed':
+      return { x: axes.value[0], y: axes.value[1] }
     default:
       return null
   }
+}
+
+function focusAction(command: ArmCommand): void {
+  const focus = commandTarget(command.cmd) ?? { x: axes.value[0], y: axes.value[1] }
+  targetMarker.value = focus
+  sceneRef.value?.focusOn(focus.x, focus.y)
 }
 
 function requestCommand(command: ArmCommand): void {
@@ -326,6 +358,7 @@ function requestCommand(command: ArmCommand): void {
     return
   }
   releaseJog()
+  focusAction(command)
   if (mode.value === 'live') {
     pendingCommand.value = command
     return
@@ -388,7 +421,7 @@ async function executeStep(command: ArmCommand): Promise<void> {
   pendingCommand.value = null
   busy.value = true
   busyCmd.value = command.cmd
-  targetMarker.value = commandTarget(command.cmd)
+  focusAction(command)
   pushLog(
     'request',
     `执行单步 · ${command.label}`,
@@ -606,6 +639,10 @@ function recordBaseline(): void {
 watch(tab, (next, previous) => {
   if (previous === 'jog' && next !== 'jog') releaseJog()
   if (next === 'jog' && mode.value === 'live') startPolling()
+})
+
+watch(logCollapsed, (collapsed) => {
+  localStorage.setItem(LOG_COLLAPSED_KEY, collapsed ? '1' : '0')
 })
 
 watch(mode, (next) => {
@@ -922,19 +959,54 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <div class="console__log">
-        <div class="log-head"><span>操作日志</span><span>{{ logs.length }}</span></div>
-        <div class="log-list">
-          <p v-if="!logs.length" class="log-empty">暂无操作记录</p>
-          <div v-for="log in logs" :key="log.id" class="log-row" :class="`log-row--${log.type}`">
-            <time>{{ log.time }}</time>
-            <div>
-              <b>{{ log.title }}</b>
-              <small v-if="log.detail">{{ log.detail }}</small>
+      <Transition name="log-slide">
+        <section v-show="!logCollapsed" id="debug-operation-log" class="console__log">
+          <div class="log-head">
+            <span>操作日志</span>
+            <span class="log-head__tools">
+              <span class="log-head__count">{{ logs.length }}</span>
+              <button
+                class="log-toggle"
+                type="button"
+                title="收起操作日志"
+                :aria-label="`收起操作日志（${logs.length} 条）`"
+                aria-controls="debug-operation-log"
+                :aria-expanded="!logCollapsed"
+                @click="toggleLog"
+              >
+                <AppIcon name="chevronRight" :size="14" />
+              </button>
+            </span>
+          </div>
+          <div class="log-list">
+            <p v-if="!logs.length" class="log-empty">暂无操作记录</p>
+            <div v-for="log in logs" :key="log.id" class="log-row" :class="`log-row--${log.type}`">
+              <time>{{ log.time }}</time>
+              <div>
+                <b>{{ log.title }}</b>
+                <small v-if="log.detail">{{ log.detail }}</small>
+              </div>
             </div>
           </div>
-        </div>
-      </div>
+        </section>
+      </Transition>
+
+      <Transition name="log-tab">
+        <button
+          v-if="logCollapsed"
+          class="log-peek"
+          type="button"
+          title="展开操作日志"
+          :aria-label="`展开操作日志（${logs.length} 条）`"
+          aria-controls="debug-operation-log"
+          :aria-expanded="!logCollapsed"
+          @click="toggleLog"
+        >
+          <AppIcon name="terminal" :size="14" />
+          <span>操作日志</span>
+          <b>{{ logs.length }}</b>
+        </button>
+      </Transition>
     </aside>
 
     <AppConfirm
@@ -964,17 +1036,22 @@ onBeforeUnmount(() => {
   --danger: #ff6179;
   --ok: #63f5a4;
   --mono: 'JetBrains Mono', 'SF Mono', Consolas, ui-monospace, monospace;
+  --font-xs: 12px;
+  --font-sm: 13px;
+  --font-md: 14px;
+  --font-lg: 15px;
+  --font-title: 20px;
 
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 432px;
-  height: calc(100vh - 218px);
-  min-height: 560px;
+  grid-template-columns: minmax(0, 1fr) 520px;
+  height: 100%;
+  min-height: 0;
   overflow: hidden;
-  border: 1px solid rgba(18, 44, 66, 0.5);
-  border-radius: 18px;
+  border: 0;
+  border-radius: 0;
   background: #0a1118;
   color: var(--ink);
-  box-shadow: 0 26px 60px -34px rgba(12, 34, 62, 0.7);
+  box-shadow: none;
 }
 
 /* ---------------- 3D 舞台 ---------------- */
@@ -994,20 +1071,20 @@ onBeforeUnmount(() => {
 
 .stage__hud {
   position: absolute;
-  top: 14px;
-  left: 14px;
+  top: 18px;
+  left: 18px;
   z-index: 3;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 10px;
-  max-width: calc(100% - 190px);
-  padding: 7px 12px;
+  gap: 12px;
+  max-width: calc(100% - 230px);
+  padding: 9px 15px;
   border: 1px solid rgba(111, 197, 255, 0.16);
-  border-radius: 10px;
+  border-radius: 12px;
   background: rgba(8, 20, 26, 0.78);
   backdrop-filter: blur(12px);
-  font-size: 11px;
+  font-size: var(--font-md);
 }
 
 .hud-mode {
@@ -1022,7 +1099,7 @@ onBeforeUnmount(() => {
 .hud-item {
   color: var(--ink-3);
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: var(--font-xs);
   white-space: nowrap;
 }
 
@@ -1032,29 +1109,29 @@ onBeforeUnmount(() => {
 }
 
 .hud-busy {
-  padding: 2px 8px;
+  padding: 3px 10px;
   border-radius: 999px;
   background: rgba(255, 200, 87, 0.14);
   color: var(--warn);
-  font-size: 10px;
+  font-size: var(--font-xs);
 }
 
 .stage__views {
   position: absolute;
-  top: 14px;
-  right: 14px;
+  top: 18px;
+  right: 18px;
   z-index: 3;
   display: flex;
-  gap: 6px;
+  gap: 8px;
 }
 
 .stage__views button {
-  padding: 5px 10px;
+  padding: 7px 13px;
   border: 1px solid rgba(111, 197, 255, 0.16);
-  border-radius: 8px;
+  border-radius: 10px;
   background: rgba(8, 20, 26, 0.78);
   color: var(--ink-2);
-  font-size: 11px;
+  font-size: var(--font-md);
   cursor: pointer;
   transition: 0.16s ease;
 }
@@ -1072,17 +1149,18 @@ onBeforeUnmount(() => {
 
 .stage__hint {
   position: absolute;
-  left: 16px;
-  bottom: 14px;
+  left: 20px;
+  bottom: 18px;
   z-index: 3;
   color: rgba(160, 196, 202, 0.5);
-  font-size: 10px;
+  font-size: var(--font-xs);
   letter-spacing: 0.08em;
   pointer-events: none;
 }
 
 /* ---------------- 右侧控制台 ---------------- */
 .console {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -1094,8 +1172,8 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 12px 14px 10px;
+  gap: 12px;
+  padding: 16px 18px 13px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.05);
 }
 
@@ -1107,11 +1185,11 @@ onBeforeUnmount(() => {
 }
 
 .console__mark {
-  width: 30px;
-  height: 30px;
-  flex: 0 0 30px;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
   border: 1px solid rgba(83, 230, 203, 0.36);
-  border-radius: 10px;
+  border-radius: 12px;
   background: linear-gradient(135deg, rgba(83, 230, 203, 0.16), rgba(10, 40, 45, 0.6));
   box-shadow: inset 0 0 16px rgba(56, 231, 201, 0.16);
 }
@@ -1120,15 +1198,15 @@ onBeforeUnmount(() => {
   display: block;
   color: var(--accent);
   opacity: 0.75;
-  font-size: 8px;
+  font-size: var(--font-xs);
   font-weight: 700;
   letter-spacing: 0.18em;
   text-transform: uppercase;
 }
 
 .console__brand h2 {
-  margin: 1px 0 0;
-  font-size: 16px;
+  margin: 2px 0 0;
+  font-size: var(--font-title);
   font-weight: 650;
   letter-spacing: 0.02em;
 }
@@ -1136,20 +1214,20 @@ onBeforeUnmount(() => {
 .console__tools {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 .mode-toggle {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 10px;
+  gap: 7px;
+  height: 34px;
+  padding: 0 12px;
   border: 1px solid rgba(83, 230, 203, 0.26);
   border-radius: 999px;
   background: rgba(83, 230, 203, 0.08);
   color: #a4f7e9;
-  font-size: 10px;
+  font-size: var(--font-sm);
   white-space: nowrap;
   cursor: pointer;
   transition: 0.16s ease;
@@ -1162,8 +1240,8 @@ onBeforeUnmount(() => {
 }
 
 .mode-dot {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background: currentColor;
   box-shadow: 0 0 8px currentColor;
@@ -1172,10 +1250,10 @@ onBeforeUnmount(() => {
 .icon-button {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 34px;
+  height: 34px;
   border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 8px;
+  border-radius: 10px;
   background: rgba(255, 255, 255, 0.03);
   color: var(--ink-2);
   cursor: pointer;
@@ -1194,8 +1272,9 @@ onBeforeUnmount(() => {
 .console__status {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 8px 14px;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 18px;
   overflow: hidden;
   border-bottom: 1px solid rgba(255, 255, 255, 0.05);
 }
@@ -1203,19 +1282,19 @@ onBeforeUnmount(() => {
 .status-chip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 3px 8px;
+  gap: 6px;
+  padding: 4px 10px;
   border: 1px solid rgba(255, 255, 255, 0.06);
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.025);
   color: var(--ink-3);
-  font-size: 9px;
+  font-size: var(--font-xs);
   white-space: nowrap;
 }
 
 .status-chip i {
-  width: 5px;
-  height: 5px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: var(--accent-2);
 }
@@ -1243,19 +1322,19 @@ onBeforeUnmount(() => {
 
 .console__tabs {
   display: flex;
-  gap: 3px;
-  padding: 8px 10px;
+  gap: 4px;
+  padding: 10px 12px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.05);
 }
 
 .console__tabs button {
   flex: 1;
-  padding: 7px 4px;
+  padding: 9px 5px;
   border: 1px solid transparent;
-  border-radius: 9px;
+  border-radius: 10px;
   background: transparent;
   color: var(--ink-3);
-  font-size: 11px;
+  font-size: var(--font-md);
   cursor: pointer;
   transition: 0.16s ease;
 }
@@ -1291,64 +1370,64 @@ onBeforeUnmount(() => {
 }
 
 .pane {
-  padding: 10px 12px 14px;
+  padding: 14px 16px 18px;
 }
 
 .hint-strip {
-  margin-bottom: 9px;
-  padding: 8px 10px;
+  margin-bottom: 13px;
+  padding: 10px 12px;
   border: 1px solid rgba(109, 208, 216, 0.12);
-  border-radius: 9px;
+  border-radius: 11px;
   background: rgba(24, 65, 73, 0.2);
   color: var(--ink-2);
-  font-size: 10px;
+  font-size: var(--font-sm);
   line-height: 1.55;
 }
 
 .hint-strip b {
-  margin-right: 6px;
+  margin-right: 8px;
   color: var(--accent);
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: var(--font-sm);
 }
 
 /* ---- 单步 ---- */
 .step-group {
-  margin-bottom: 11px;
+  margin-bottom: 15px;
 }
 
 .group-head {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  margin: 0 2px 6px;
+  margin: 0 2px 9px;
 }
 
 .group-head span {
   color: #d8edf0;
-  font-size: 11px;
+  font-size: var(--font-md);
   font-weight: 600;
 }
 
 .group-head small {
   color: var(--ink-3);
-  font-size: 9px;
+  font-size: var(--font-xs);
 }
 
 .step-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 6px;
+  gap: 8px;
 }
 
 .step-btn {
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-height: 50px;
-  padding: 6px 8px;
+  gap: 10px;
+  min-height: 62px;
+  padding: 9px 10px;
   border: 1px solid rgba(255, 255, 255, 0.065);
-  border-radius: 10px;
+  border-radius: 12px;
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.025), transparent), rgba(0, 0, 0, 0.14);
   color: #d7e8ec;
   text-align: left;
@@ -1381,15 +1460,15 @@ onBeforeUnmount(() => {
 .step-icon {
   display: grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
-  flex: 0 0 26px;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
   border: 1px solid rgba(83, 230, 203, 0.18);
-  border-radius: 8px;
+  border-radius: 10px;
   background: rgba(83, 230, 203, 0.07);
   color: var(--accent);
   font-family: var(--mono);
-  font-size: 9px;
+  font-size: var(--font-xs);
   font-weight: 700;
 }
 
@@ -1407,20 +1486,20 @@ onBeforeUnmount(() => {
 }
 
 .step-copy b {
-  font-size: 10.5px;
+  font-size: var(--font-md);
   font-weight: 560;
 }
 
 .step-copy small {
-  margin-top: 2px;
+  margin-top: 3px;
   color: var(--ink-3);
   font-family: var(--mono);
-  font-size: 8px;
+  font-size: var(--font-xs);
 }
 
 .micro-note {
   color: var(--ink-3);
-  font-size: 9px;
+  font-size: var(--font-xs);
   line-height: 1.6;
 }
 
@@ -1428,28 +1507,28 @@ onBeforeUnmount(() => {
 .jog-toolbar {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 9px;
+  gap: 10px;
+  margin-bottom: 12px;
 }
 
 .jog-toolbar label {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   color: var(--ink-2);
-  font-size: 10px;
+  font-size: var(--font-sm);
   white-space: nowrap;
 }
 
 .jog-toolbar select {
-  height: 26px;
-  padding: 0 6px;
+  height: 32px;
+  padding: 0 8px;
   border: 1px solid rgba(111, 197, 255, 0.18);
-  border-radius: 7px;
+  border-radius: 8px;
   outline: 0;
   background: #0b1420;
   color: var(--ink);
-  font-size: 10px;
+  font-size: var(--font-sm);
 }
 
 .jog-speed {
@@ -1465,31 +1544,31 @@ onBeforeUnmount(() => {
 .jog-list {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 7px;
 }
 
 .jog-row {
   display: grid;
-  grid-template-columns: 18px minmax(0, 92px) minmax(0, 1fr) 46px minmax(0, 1fr);
+  grid-template-columns: 24px minmax(0, 112px) minmax(0, 1fr) 56px minmax(0, 1fr);
   align-items: center;
-  gap: 5px;
-  padding: 4px 6px;
+  gap: 7px;
+  padding: 6px 8px;
   border: 1px solid rgba(255, 255, 255, 0.055);
-  border-radius: 9px;
+  border-radius: 10px;
   background: rgba(0, 0, 0, 0.14);
 }
 
 .jog-index {
   display: grid;
   place-items: center;
-  width: 18px;
-  height: 18px;
+  width: 24px;
+  height: 24px;
   border: 1px solid rgba(111, 197, 255, 0.17);
-  border-radius: 6px;
+  border-radius: 7px;
   background: rgba(111, 197, 255, 0.07);
   color: #9dd8ff;
   font-family: var(--mono);
-  font-size: 8px;
+  font-size: var(--font-xs);
 }
 
 .jog-name {
@@ -1500,7 +1579,7 @@ onBeforeUnmount(() => {
   display: block;
   overflow: hidden;
   color: #d6e9ec;
-  font-size: 10px;
+  font-size: var(--font-sm);
   font-weight: 560;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1509,21 +1588,21 @@ onBeforeUnmount(() => {
 .jog-name small {
   display: block;
   overflow: hidden;
-  margin-top: 1px;
+  margin-top: 2px;
   color: var(--ink-3);
-  font-size: 8px;
+  font-size: var(--font-xs);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .jog-btn {
-  height: 30px;
-  padding: 0 4px;
+  height: 36px;
+  padding: 0 5px;
   border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 7px;
+  border-radius: 8px;
   background: rgba(255, 255, 255, 0.03);
   color: #9db5bb;
-  font-size: 9px;
+  font-size: var(--font-xs);
   white-space: nowrap;
   cursor: pointer;
   touch-action: none;
@@ -1552,7 +1631,7 @@ onBeforeUnmount(() => {
 .jog-value {
   color: var(--warn);
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: var(--font-sm);
   font-weight: 500;
   text-align: center;
   font-variant-numeric: tabular-nums;
@@ -1560,14 +1639,14 @@ onBeforeUnmount(() => {
 
 .stop-button {
   width: 100%;
-  height: 34px;
-  margin-top: 9px;
-  padding: 0 12px;
+  height: 40px;
+  margin-top: 12px;
+  padding: 0 14px;
   border: 1px solid rgba(255, 97, 121, 0.38);
-  border-radius: 9px;
+  border-radius: 10px;
   background: rgba(255, 97, 121, 0.1);
   color: #ffb7c2;
-  font-size: 11px;
+  font-size: var(--font-md);
   cursor: pointer;
   transition: 0.16s ease;
 }
@@ -1583,33 +1662,33 @@ onBeforeUnmount(() => {
 
 .stop-button span {
   float: right;
-  padding: 1px 5px;
+  padding: 1px 6px;
   border: 1px solid rgba(255, 183, 194, 0.24);
-  border-radius: 5px;
+  border-radius: 6px;
   color: rgba(255, 183, 194, 0.6);
   font-family: var(--mono);
-  font-size: 8px;
+  font-size: var(--font-xs);
 }
 
 /* ---- 通用表格 ---- */
 .pane-tools {
   display: flex;
   align-items: center;
-  gap: 7px;
-  margin-bottom: 8px;
+  gap: 9px;
+  margin-bottom: 11px;
 }
 
 .tiny-button {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  height: 26px;
-  padding: 0 9px;
+  gap: 5px;
+  height: 32px;
+  padding: 0 11px;
   border: 1px solid rgba(111, 197, 255, 0.22);
-  border-radius: 7px;
+  border-radius: 8px;
   background: rgba(111, 197, 255, 0.07);
   color: #a8d8ff;
-  font-size: 10px;
+  font-size: var(--font-sm);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -1626,10 +1705,10 @@ onBeforeUnmount(() => {
 .auto-poll {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   margin-left: auto;
   color: var(--ink-3);
-  font-size: 9px;
+  font-size: var(--font-xs);
   white-space: nowrap;
 }
 
@@ -1641,12 +1720,12 @@ onBeforeUnmount(() => {
   width: 100%;
   table-layout: fixed;
   border-collapse: collapse;
-  font-size: 10px;
+  font-size: var(--font-sm);
 }
 
 .data-table th,
 .data-table td {
-  padding: 5px 4px;
+  padding: 7px 6px;
   border-bottom: 1px solid rgba(111, 197, 255, 0.1);
   text-align: left;
 }
@@ -1668,19 +1747,19 @@ onBeforeUnmount(() => {
 }
 
 .data-table .col-value {
-  width: 66px;
+  width: 78px;
 }
 
 .data-table .col-default {
-  width: 46px;
+  width: 56px;
 }
 
 .data-table .col-actions {
-  width: 102px;
+  width: 122px;
 }
 
 .data-table .col-travel {
-  width: 66px;
+  width: 78px;
 }
 
 .coord-name {
@@ -1692,7 +1771,7 @@ onBeforeUnmount(() => {
 .coord-name b {
   display: block;
   color: var(--ink-2);
-  font-size: 10px;
+  font-size: var(--font-sm);
   font-weight: 500;
 }
 
@@ -1700,7 +1779,7 @@ onBeforeUnmount(() => {
   display: block;
   color: var(--ink-3);
   font-family: var(--mono);
-  font-size: 8px;
+  font-size: var(--font-xs);
 }
 
 .coord-name:hover {
@@ -1718,15 +1797,15 @@ onBeforeUnmount(() => {
 .data-table input {
   width: 100%;
   min-width: 0;
-  height: 24px;
-  padding: 0 5px;
+  height: 30px;
+  padding: 0 7px;
   border: 1px solid rgba(111, 197, 255, 0.16);
-  border-radius: 5px;
+  border-radius: 6px;
   outline: 0;
   background: #0a1420;
   color: var(--ink);
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: var(--font-sm);
 }
 
 .data-table input:focus {
@@ -1750,14 +1829,14 @@ onBeforeUnmount(() => {
 }
 
 .coord-actions button {
-  height: 22px;
-  margin-left: 2px;
-  padding: 0 4px;
+  height: 28px;
+  margin-left: 3px;
+  padding: 0 6px;
   border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 5px;
+  border-radius: 6px;
   background: rgba(255, 255, 255, 0.03);
   color: var(--ink-2);
-  font-size: 8.5px;
+  font-size: var(--font-xs);
   cursor: pointer;
 }
 
@@ -1767,7 +1846,7 @@ onBeforeUnmount(() => {
 }
 
 .axis-table td:nth-child(3) b {
-  font-size: 11px;
+  font-size: var(--font-md);
 }
 
 .axis-table .is-delta {
@@ -1791,9 +1870,9 @@ onBeforeUnmount(() => {
 }
 
 .mini-title {
-  margin: 12px 0 6px;
+  margin: 15px 0 8px;
   color: var(--ink-3);
-  font-size: 10px;
+  font-size: var(--font-sm);
   font-weight: 600;
   letter-spacing: 0.04em;
 }
@@ -1801,16 +1880,16 @@ onBeforeUnmount(() => {
 .chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 5px;
+  gap: 7px;
 }
 
 .chip {
-  padding: 3px 8px;
+  padding: 4px 10px;
   border: 1px solid rgba(255, 255, 255, 0.06);
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.025);
   color: var(--ink-3);
-  font-size: 9px;
+  font-size: var(--font-xs);
 }
 
 .chip.is-on {
@@ -1822,7 +1901,8 @@ onBeforeUnmount(() => {
 /* ---- 日志 ---- */
 .console__log {
   flex: 0 0 auto;
-  max-height: 106px;
+  position: relative;
+  max-height: 132px;
   border-top: 1px solid rgba(255, 255, 255, 0.06);
   background: #0a1219;
 }
@@ -1831,38 +1911,144 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 5px 12px;
+  padding: 5px 12px 5px 16px;
   color: var(--ink-3);
-  font-size: 9px;
+  font-size: var(--font-xs);
   letter-spacing: 0.06em;
 }
 
+.log-head__tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.log-head__count {
+  min-width: 20px;
+  text-align: center;
+}
+
+.log-toggle {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: 0.16s ease;
+}
+
+.log-toggle:hover {
+  color: var(--accent);
+  border-color: rgba(83, 230, 203, 0.35);
+  background: rgba(83, 230, 203, 0.08);
+}
+
+.log-peek {
+  position: absolute;
+  right: 0;
+  bottom: 16px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 10px 10px 12px;
+  border: 1px solid rgba(83, 230, 203, 0.24);
+  border-right: 0;
+  border-radius: 10px 0 0 10px;
+  background: rgba(10, 24, 31, 0.94);
+  box-shadow: -8px 8px 24px rgba(0, 0, 0, 0.3);
+  color: #b9fff4;
+  font-size: var(--font-xs);
+  letter-spacing: 0.06em;
+  writing-mode: vertical-rl;
+  cursor: pointer;
+  backdrop-filter: blur(10px);
+  transition: 0.16s ease;
+}
+
+.log-peek:hover {
+  border-color: rgba(83, 230, 203, 0.55);
+  background: rgba(18, 45, 52, 0.96);
+  transform: translateX(-2px);
+}
+
+.log-peek svg {
+  flex: 0 0 auto;
+  transform: rotate(90deg);
+}
+
+.log-peek b {
+  min-width: 18px;
+  padding: 2px 0;
+  border-radius: 5px;
+  background: rgba(83, 230, 203, 0.12);
+  color: #a4f7e9;
+  font-family: var(--mono);
+  font-weight: 500;
+  text-align: center;
+}
+
+.log-slide-enter-active,
+.log-slide-leave-active {
+  transition: max-height 0.24s ease, opacity 0.2s ease, transform 0.24s ease;
+  overflow: hidden;
+}
+
+.log-slide-enter-from,
+.log-slide-leave-to {
+  max-height: 0;
+  opacity: 0;
+  transform: translateX(100%);
+}
+
+.log-slide-enter-to,
+.log-slide-leave-from {
+  max-height: 132px;
+  opacity: 1;
+  transform: translateX(0);
+}
+
+.log-tab-enter-active,
+.log-tab-leave-active {
+  transition: opacity 0.18s ease, transform 0.22s ease;
+}
+
+.log-tab-enter-from,
+.log-tab-leave-to {
+  opacity: 0;
+  transform: translateX(100%);
+}
+
 .log-list {
-  max-height: 76px;
+  max-height: 96px;
   overflow-y: auto;
-  padding: 0 12px 8px;
+  padding: 0 16px 10px;
 }
 
 .log-empty {
-  padding: 10px 0;
+  padding: 12px 0;
   color: var(--ink-3);
-  font-size: 9px;
+  font-size: var(--font-xs);
 }
 
 .log-row {
   display: grid;
-  grid-template-columns: 54px minmax(0, 1fr);
-  gap: 6px;
-  padding: 3px 0;
+  grid-template-columns: 68px minmax(0, 1fr);
+  gap: 8px;
+  padding: 4px 0;
   border-bottom: 1px solid rgba(255, 255, 255, 0.035);
-  font-size: 9px;
+  font-size: var(--font-xs);
   line-height: 1.4;
 }
 
 .log-row time {
   color: var(--ink-3);
   font-family: var(--mono);
-  font-size: 8.5px;
+  font-size: var(--font-xs);
 }
 
 .log-row b {
@@ -1874,10 +2060,10 @@ onBeforeUnmount(() => {
 .log-row small {
   display: block;
   overflow: hidden;
-  margin-top: 1px;
+  margin-top: 2px;
   color: var(--ink-3);
   font-family: var(--mono);
-  font-size: 8px;
+  font-size: var(--font-xs);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1906,15 +2092,11 @@ onBeforeUnmount(() => {
 
 @media (max-width: 1280px) {
   .arm-console {
-    grid-template-columns: minmax(0, 1fr) 388px;
+    grid-template-columns: minmax(0, 1fr) 470px;
   }
 
   .jog-row {
-    grid-template-columns: 16px minmax(0, 74px) minmax(0, 1fr) 40px minmax(0, 1fr);
-  }
-
-  .jog-btn {
-    font-size: 8px;
+    grid-template-columns: 24px minmax(0, 100px) minmax(0, 1fr) 52px minmax(0, 1fr);
   }
 }
 
@@ -1923,7 +2105,6 @@ onBeforeUnmount(() => {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: 340px minmax(0, 1fr);
     height: auto;
-    min-height: 0;
   }
 
   .stage {
@@ -1937,6 +2118,24 @@ onBeforeUnmount(() => {
 
   .console__body {
     max-height: 520px;
+  }
+
+  .log-peek {
+    position: sticky;
+    align-self: flex-end;
+    bottom: auto;
+    margin-top: auto;
+    border-right: 1px solid rgba(83, 230, 203, 0.24);
+    border-radius: 10px;
+    writing-mode: horizontal-tb;
+  }
+
+  .log-peek:hover {
+    transform: translateY(-2px);
+  }
+
+  .log-peek svg {
+    transform: none;
   }
 }
 

@@ -12,14 +12,14 @@ const toast = useToast()
 
 const SUBTITLE: Record<string, string> = {
   overview: '实时掌握设备、电量与作业流程 · 合肥机巢 A',
-  'config-camera': '实时画面、推流控制与 RTSP 地址管理',
+  'config-camera': '实时画面、视频启停、推流配置与 RTSP 地址管理',
   'config-plc': 'PLC 通讯参数与连接自检',
   'config-mqtt': 'Broker 连接、身份认证与 SSL 证书',
   'debug-module': '按接口文档逐步执行机构动作 · 执行前核对运行状态、轴错误与坐标',
   'debug-jog': '按轴点动控制机构 · 实时回显运行状态与坐标',
   'module-params': '模块组配置与 Beam 信号位映射',
   system: '服务状态与维护操作',
-  monitor: '三路摄像头画面与推流状态',
+  monitor: '三路摄像头画面与视频状态',
   design: 'FlowHub 设计令牌与组件规范',
 }
 

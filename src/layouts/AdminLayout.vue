@@ -13,6 +13,8 @@ const route = useRoute()
 
 /** 机巢状态页按设计稿自带侧栏 / 顶栏，使用独立全屏布局 */
 const standalone = computed(() => route.meta.standalone === true)
+/** 单步调试页隐藏框架顶栏和页头，让 3D 调试台铺满可用视口 */
+const compact = computed(() => route.meta.compact === true)
 
 watch(
   () => route.fullPath,
@@ -37,16 +39,23 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="admin tech-bg" :class="{ 'is-mini': appStore.sidebarCollapsed, 'is-standalone': standalone }">
+  <div
+    class="admin tech-bg"
+    :class="{
+      'is-mini': appStore.sidebarCollapsed,
+      'is-standalone': standalone,
+      'is-compact': compact,
+    }"
+  >
     <AppSidebar :class="{ 'is-open': appStore.mobileNavOpen }" />
     <Transition name="fade">
       <div v-if="appStore.mobileNavOpen" class="admin__overlay" @click="appStore.closeMobileNav()" />
     </Transition>
 
     <div class="admin__main">
-      <NestTopbar v-if="!standalone" />
+      <NestTopbar v-if="!standalone && !compact" />
       <main class="admin__content">
-        <PageHeader v-if="!standalone" />
+        <PageHeader v-if="!standalone && !compact" />
         <RouterView v-slot="{ Component }">
           <Transition name="fade" mode="out-in">
             <component :is="Component" />
@@ -106,6 +115,18 @@ onBeforeUnmount(() => {
   max-width: none;
 }
 
+.admin.is-compact .admin__main {
+  padding: 0;
+  height: 100vh;
+  overflow: hidden;
+}
+
+.admin.is-compact .admin__content {
+  max-width: none;
+  height: 100vh;
+  min-height: 0;
+}
+
 @media (max-width: 1020px) and (min-width: 901px) {
   .admin__main {
     margin-left: 200px;
@@ -122,6 +143,11 @@ onBeforeUnmount(() => {
   .admin.is-standalone .admin__main,
   .admin.is-standalone.is-mini .admin__main {
     padding: 0;
+  }
+
+  .admin.is-compact .admin__main {
+    padding: 0;
+    height: 100vh;
   }
 }
 </style>

@@ -46,7 +46,7 @@ const routes: RouteRecordRaw[] = [
         path: 'debug/module',
         name: 'debug-module',
         component: () => import('@/views/DebugView.vue'),
-        meta: { title: '单步调试' },
+        meta: { title: '单步调试', compact: true },
       },
       {
         /* 点动调试已并入调试台页签，旧地址自动跳转 */

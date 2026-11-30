@@ -6,6 +6,7 @@ import CameraPanel from '@/components/CameraPanel.vue'
 import {
   fetchMqtt,
   fetchPlc,
+  fetchSystem,
   saveMqtt,
   savePlc,
   uploadCert,
@@ -21,7 +22,7 @@ const route = useRoute()
 const hints: Record<TabKey, string> = {
   plc: '与下位机 PLC 的通讯参数',
   mqtt: '平台接入与证书配置',
-  camera: '三路视频通道的实时画面与推流控制',
+  camera: '三路视频通道的实时画面、视频启停与推流配置',
 }
 
 const active = computed<TabKey>(() => {
@@ -41,6 +42,7 @@ const plcDirty = computed(() => {
 
 /* ---------- MQTT ---------- */
 const mqtt = ref<MqttConfig | null>(null)
+const deviceId = ref('')
 const uploading = ref('')
 
 /* ---------- 连通性自检 ---------- */
@@ -62,6 +64,10 @@ const plcTestLabel = computed(() => {
   if (testState.value === 'fail') return '失败'
   return '未测试'
 })
+const lastTestTime = computed(() =>
+  testAt.value ? new Date(testAt.value).toLocaleTimeString('zh-CN', { hour12: false }) : '—',
+)
+const plcTestTarget = computed(() => `${savedPlc.ip.trim() || '—'}:${savedPlc.port || '—'}`)
 
 const certSlots = computed(() => {
   const cert = mqtt.value?.cert
@@ -96,7 +102,12 @@ async function loadAll(): Promise<void> {
       savedPlc.port = port
       resetPlcTest('尚未测试')
     } else if (active.value === 'mqtt') {
-      mqtt.value = await fetchMqtt()
+      const [mqttConfig, systemInfo] = await Promise.all([
+        fetchMqtt(),
+        fetchSystem().catch(() => null),
+      ])
+      mqtt.value = mqttConfig
+      deviceId.value = systemInfo?.deviceId ?? ''
     }
   } catch (error) {
     toast.apiError('读取配置失败', error, '请检查设备连接')
@@ -271,7 +282,7 @@ watch(plcDirty, (dirty) => {
         </div>
       </article>
 
-      <article class="panel panel--corner">
+      <article class="panel panel--corner self-test-panel">
         <header class="panel__head">
           <div>
             <h2 class="panel__title">连接自检</h2>
@@ -294,26 +305,44 @@ watch(plcDirty, (dirty) => {
         </header>
 
         <div class="panel__body self-test">
-          <div class="self-test__state self-test__state--inline" :class="`self-test__state--${testState}`">
-            <AppIcon
-              :name="testing ? 'refresh' : testState === 'ok' ? 'check' : testState === 'fail' ? 'alert' : 'plug'"
-              :size="20"
-              :class="{ spin: testing }"
-            />
-            <span>
-              {{ plcTestTitle }}
+          <div
+            class="self-test__state"
+            :class="[`self-test__state--${testState}`, { 'self-test__state--testing': testing }]"
+            aria-live="polite"
+          >
+            <span class="self-test__icon">
+              <AppIcon
+                :name="testing ? 'refresh' : testState === 'ok' ? 'check' : testState === 'fail' ? 'alert' : 'plug'"
+                :size="19"
+                :class="{ spin: testing }"
+              />
             </span>
-            <small>{{ testMessage || '尚未测试' }}</small>
+            <div class="self-test__content">
+              <div class="self-test__heading">
+                <strong>{{ plcTestTitle }}</strong>
+              </div>
+              <p class="self-test__message">
+                {{ testMessage || '发起一次探测，确认当前 PLC 通讯参数可用' }}
+              </p>
+              <p class="self-test__target">
+                <AppIcon name="target" :size="12" />
+                检测目标
+                <span class="mono">{{ plcTestTarget }}</span>
+              </p>
+            </div>
           </div>
 
-          <p class="self-test__time">
-            最近测试 {{ testAt ? new Date(testAt).toLocaleTimeString('zh-CN', { hour12: false }) : '—' }}
-          </p>
-
-          <button class="btn btn--primary" type="button" :disabled="testing" @click="handleTestPlc">
-            <AppIcon :name="testing ? 'refresh' : 'plug'" :size="14" :class="{ spin: testing }" />
-            {{ testing ? '测试中…' : '测试连接' }}
-          </button>
+          <div class="self-test__actions">
+            <p class="self-test__meta">
+              <span class="self-test__meta-icon"><AppIcon name="clock" :size="13" /></span>
+              <span>最近测试</span>
+              <strong class="mono">{{ lastTestTime }}</strong>
+            </p>
+            <button class="btn btn--primary self-test__button" type="button" :disabled="testing" @click="handleTestPlc">
+              <AppIcon :name="testing ? 'refresh' : 'plug'" :size="14" :class="{ spin: testing }" />
+              {{ testing ? '测试中…' : '测试连接' }}
+            </button>
+          </div>
         </div>
       </article>
     </section>
@@ -323,7 +352,7 @@ watch(plcDirty, (dirty) => {
       <header class="panel__head">
         <div>
           <h2 class="panel__title">MQTT 上报配置</h2>
-          <p class="panel__sub">设备编号 {{ mqtt.deviceId || '—' }}</p>
+          <p class="panel__sub">设备编号 {{ deviceId || '—' }}</p>
         </div>
         <span class="tag" :class="mqtt.sslEnable === 1 ? 'tag--success' : 'tag--muted'">
           {{ mqtt.sslEnable === 1 ? 'SSL 已启用' : 'SSL 未启用' }}
@@ -625,73 +654,136 @@ watch(plcDirty, (dirty) => {
   gap: 12px;
 }
 
+.self-test-panel .panel__head {
+  padding-bottom: 12px;
+}
+
 .self-test {
-  flex-direction: row;
-  align-items: center;
-  gap: 16px;
-  padding: 14px 20px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(200px, 240px);
+  align-items: stretch;
+  gap: 14px;
+  padding: 16px 22px;
 }
 
 .self-test__state {
-  flex: 1;
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 24px 14px;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
   border-radius: 12px;
-  border: 1px dashed var(--border-strong);
   background: var(--surface-2);
   color: var(--text-4);
-  text-align: center;
 }
 
-.self-test__state strong {
+.self-test__icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: inherit;
+}
+
+.self-test__content {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.self-test__heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.self-test__heading strong {
   font-size: var(--fs-base);
-  font-weight: 650;
+  font-weight: 700;
   color: var(--text);
 }
 
-.self-test__state small {
+.self-test__message {
+  margin: 0;
   font-size: var(--fs-xs);
-  line-height: 1.5;
+  line-height: 1.55;
   color: var(--text-3);
+  overflow-wrap: anywhere;
+}
+
+.self-test__target {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--text-4);
+}
+
+.self-test__target .mono {
+  color: var(--text-2);
 }
 
 .self-test__state--ok {
-  border-color: color-mix(in srgb, var(--success) 32%, transparent);
+  border-color: color-mix(in srgb, var(--success) 28%, transparent);
   background: var(--success-weak);
   color: var(--success);
 }
 
 .self-test__state--fail {
-  border-color: color-mix(in srgb, var(--danger) 32%, transparent);
+  border-color: color-mix(in srgb, var(--danger) 28%, transparent);
   background: var(--danger-weak);
   color: var(--danger);
 }
 
-.self-test__state--inline {
-  flex: 1;
-  flex-direction: row;
-  justify-content: flex-start;
-  gap: 8px;
+.self-test__state--testing {
+  border-color: color-mix(in srgb, var(--warning) 28%, transparent);
+  background: var(--warning-weak);
+  color: var(--warning);
+}
+
+.self-test__actions {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
   min-width: 0;
-  padding: 10px 14px;
-  border-radius: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-2);
 }
 
-.self-test__state--inline small {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.self-test__time {
-  flex: none;
+.self-test__meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
   font-size: var(--fs-xs);
   color: var(--text-4);
-  white-space: nowrap;
+}
+
+.self-test__meta-icon {
+  display: inline-flex;
+  color: var(--primary);
+}
+
+.self-test__meta strong {
+  margin-left: auto;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  color: var(--text-2);
+}
+
+.self-test__button {
+  width: 100%;
+  height: 38px;
 }
 
 /* SSL */
@@ -748,25 +840,25 @@ watch(plcDirty, (dirty) => {
   cursor: pointer;
 }
 
-@media (max-width: 1100px) {
-  .plc {
-    gap: 12px;
-  }
-}
-
 @media (max-width: 900px) {
   .self-test {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 10px;
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .self-test__state--inline {
-    flex: none;
+  .self-test__actions {
+    flex-direction: row;
+    align-items: center;
   }
-}
 
-@media (max-width: 900px) {
+  .self-test__meta {
+    flex: 1;
+  }
+
+  .self-test__button {
+    width: auto;
+    min-width: 140px;
+  }
+
   .form__grid--2,
   .form__grid--3,
   .ssl__certs {

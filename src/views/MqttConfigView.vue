@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import AppConfirm from '@/components/AppConfirm.vue'
 import AppIcon from '@/components/AppIcon.vue'
 import BackToTopButton from '@/components/BackToTopButton.vue'
-import { fetchMqtt, saveMqtt, uploadCert } from '@/api/endpoints'
+import { fetchMqtt, fetchSystem, saveMqtt, uploadCert } from '@/api/endpoints'
 import { setMqttDemoMode, useToast } from '@/composables/toast'
 import type { CertConfig, MqttConfig, OptionItem } from '@/api/types'
 
@@ -57,7 +57,6 @@ const CERT_FIELDS: Record<CertKind, keyof CertConfig> = {
 }
 
 const DEMO_CONFIG: MqttConfig = {
-  deviceId: 'JBYUAD-8AF33CB25E899',
   host: [
     { num: 0, text: 'mqtts://', isSelected: 1 },
     { num: 1, text: 'mqtt://', isSelected: 0 },
@@ -97,6 +96,7 @@ const toast = useToast()
 const loading = ref(false)
 const saving = ref(false)
 const config = ref<MqttConfig | null>(null)
+const deviceId = ref('')
 const original = ref<MqttConfig | null>(null)
 const usingDemo = ref(false)
 const loadError = ref('')
@@ -161,7 +161,6 @@ function normalizeConfig(rawValue: unknown): MqttConfig {
   const sslEnable = toNumber(raw.sslEnable ?? sslRecord.enable, 0) === 1 ? 1 : 0
 
   return {
-    deviceId: typeof raw.deviceId === 'string' ? raw.deviceId : '',
     host: normalizeOptions(raw.host, DEFAULT_HOST),
     addr: typeof raw.addr === 'string' ? raw.addr : '',
     port: toNumber(raw.port, 1883),
@@ -533,8 +532,13 @@ async function loadConfig(): Promise<void> {
   loading.value = true
   loadError.value = ''
   try {
-    const next = normalizeConfig(await fetchMqtt())
+    const [mqttConfig, systemInfo] = await Promise.all([
+      fetchMqtt(),
+      fetchSystem().catch(() => null),
+    ])
+    const next = normalizeConfig(mqttConfig)
     config.value = next
+    deviceId.value = systemInfo?.deviceId ?? ''
     original.value = cloneConfig(next)
     usingDemo.value = false
       setMqttDemoMode(false)
@@ -546,6 +550,7 @@ async function loadConfig(): Promise<void> {
     if (!config.value) {
       const demoConfig = normalizeConfig(DEMO_CONFIG)
       config.value = demoConfig
+      deviceId.value = 'JBYUAD-8AF33CB25E899'
       original.value = cloneConfig(demoConfig)
       usingDemo.value = true
       setMqttDemoMode(true)
@@ -700,7 +705,7 @@ onBeforeUnmount(() => {
           <div class="hero__ids">
             <span>
               <small>DEVICE ID</small>
-              <b class="mono">{{ config.deviceId || '—' }}</b>
+              <b class="mono">{{ deviceId || '—' }}</b>
             </span>
             <span class="hero__divider" />
             <span>
@@ -1246,16 +1251,21 @@ onBeforeUnmount(() => {
           <header class="rail-card__head">
             <div>
               <h3><AppIcon name="terminal" :size="15" /> 接口说明</h3>
-              <p>配置读取与保存使用独立请求</p>
+              <p>配置读写与设备信息使用独立请求</p>
             </div>
           </header>
 
           <div class="api-list">
             <div class="api-row">
               <span class="method method--get">GET</span>
-              <code>/api/getMqtt</code>
+            <code>/api/getMqtt</code>
               <small>读取</small>
             </div>
+          <div class="api-row">
+            <span class="method method--get">GET</span>
+            <code>/api/getSystem</code>
+            <small>设备 ID</small>
+          </div>
             <div class="api-row">
               <span class="method method--post">POST</span>
               <code>/api/setMqtt</code>
@@ -1264,7 +1274,7 @@ onBeforeUnmount(() => {
           </div>
 
           <p class="api-note">
-            <b>GET 返回：</b><code>host</code>、<code>qos</code>、<code>ver</code>、<code>ssl</code> 均为数组。<br />
+            <b>GET 返回：</b><code>host</code>、<code>qos</code>、<code>ver</code>、<code>ssl</code> 均为数组；设备 ID 来自 <code>/api/getSystem</code>。<br />
             <b>POST 提交：</b><code>host</code>、<code>qos</code>、<code>ver</code> 原样提交；
             <code>ssl</code> 按接口文档转换为 <code>{ enable, list }</code>，其中 <code>list</code> 为数组。<br />
             返回 <code>code: 1</code> 表示写入成功。保存后设备将重新连接 Broker。

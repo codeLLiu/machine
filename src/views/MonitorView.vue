@@ -47,10 +47,10 @@ async function start(ids: number[]): Promise<void> {
     if (ok) {
       toast.success(`已启动 ${ok} 路视频`, '可在播放器中查看实时画面')
     } else {
-      toast.warning('推流未启动', '请检查摄像头是否被禁用或设备离线')
+      toast.warning('视频未启动', '请检查摄像头是否被禁用或设备离线')
     }
   } catch (error) {
-    toast.apiError('推流失败', error, '请检查网络')
+    toast.apiError('启动视频失败', error, '请检查网络')
   } finally {
     ids.forEach((id) => setBusy(id, false))
     void nestStore.refreshCameras()
@@ -68,9 +68,9 @@ async function stop(ids: number[]): Promise<void> {
       delete next[id]
       streamLinks.value = next
     })
-    toast.info('已停止推流', `共 ${ids.length} 路`)
+    toast.info('已停止视频', `共 ${ids.length} 路`)
   } catch (error) {
-    toast.apiError('停止失败', error, '请检查网络')
+    toast.apiError('停止视频失败', error, '请检查网络')
   } finally {
     ids.forEach((id) => setBusy(id, false))
     void nestStore.refreshCameras()
@@ -117,7 +117,7 @@ onBeforeUnmount(() => {
       <div class="toolbar__info">
         <span class="tag" :class="liveCount ? 'tag--info' : 'tag--muted'">
           <span class="dot" :class="liveCount ? 'dot--live' : 'dot--idle'" />
-          {{ liveCount }} 路推流中
+          {{ liveCount }} 路视频中
         </span>
         <span class="toolbar__hint">共 {{ cameras.length }} 路摄像头 · 支持 RTSP / WS-FLV</span>
       </div>
@@ -128,11 +128,11 @@ onBeforeUnmount(() => {
         </button>
         <button class="btn btn--sm" type="button" @click="stopAll">
           <AppIcon name="pause" :size="13" />
-          全部停止
+          全部停止视频
         </button>
         <button class="btn btn--sm btn--primary" type="button" @click="startAll">
           <AppIcon name="play" :size="13" />
-          全部推流
+          全部启动视频
         </button>
       </div>
     </section>
@@ -148,7 +148,7 @@ onBeforeUnmount(() => {
             class="tag"
             :class="camera.disabled ? 'tag--muted' : camera.isPushing ? 'tag--success' : 'tag--muted'"
           >
-            {{ camera.disabled ? '已禁用' : camera.isPushing ? '推流中' : '待机' }}
+            {{ camera.disabled ? '已禁用' : camera.isPushing ? '视频中' : '待机' }}
           </span>
         </header>
 
@@ -173,7 +173,7 @@ onBeforeUnmount(() => {
           </div>
           <div class="screen__hud screen__hud--tr mono">{{ clock }}</div>
           <div v-if="camera.isPushing" class="screen__stream">
-            <strong>推流已启动</strong>
+            <strong>视频已启动</strong>
             <a
               v-for="url in streamLinks[camera.id] ?? []"
               :key="url"
@@ -184,12 +184,12 @@ onBeforeUnmount(() => {
             >
               {{ url }}
             </a>
-            <small v-if="!streamLinks[camera.id]?.length">接口未返回播放地址；当前仅显示推流状态</small>
+            <small v-if="!streamLinks[camera.id]?.length">接口未返回播放地址；当前仅显示视频状态</small>
           </div>
 
           <div class="screen__idle">
             <AppIcon :name="camera.disabled ? 'lock' : 'camera'" :size="26" />
-            <p>{{ camera.disabled ? '该通道已禁用' : '画面未推送' }}</p>
+            <p>{{ camera.disabled ? '该通道已禁用' : '视频未启动' }}</p>
             <button
               v-if="!camera.disabled"
               class="btn btn--sm"
@@ -198,7 +198,7 @@ onBeforeUnmount(() => {
               @click="start([camera.id])"
             >
               <AppIcon :name="isBusy(camera.id) ? 'refresh' : 'play'" :size="12" :class="{ spin: isBusy(camera.id) }" />
-              启动推流
+              启动视频
             </button>
           </div>
         </div>
@@ -216,7 +216,7 @@ onBeforeUnmount(() => {
               :disabled="isBusy(camera.id)"
               @click="stop([camera.id])"
             >
-              停止推流
+              停止视频
             </button>
           </div>
         </footer>
@@ -243,7 +243,7 @@ onBeforeUnmount(() => {
             <tr>
               <th>通道</th>
               <th>名称</th>
-              <th>推流状态</th>
+              <th>视频状态</th>
               <th>启用状态</th>
               <th>RTSP 地址</th>
               <th>操作</th>
@@ -255,7 +255,7 @@ onBeforeUnmount(() => {
               <td>{{ camera.name }}</td>
               <td>
                 <span class="tag" :class="camera.isPushing ? 'tag--success' : 'tag--muted'">
-                  {{ camera.isPushing ? '推流中' : '待机' }}
+                  {{ camera.isPushing ? '视频中' : '待机' }}
                 </span>
               </td>
               <td>

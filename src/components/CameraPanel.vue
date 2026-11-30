@@ -80,17 +80,17 @@ const confirmMeta = computed(() => {
   if (confirmKind.value === 'disable-all') {
     return {
       title: '禁用全部视频通道',
-      message: '将停止并禁用全部摄像头推流，确认继续？',
-      detail: '禁用后所有通道均无法启动，需要重新启用后才能恢复画面。',
+      message: '将停止并禁用全部视频通道，确认继续？',
+      detail: '禁用后所有通道均无法启动视频，需要重新启用后才能恢复画面。',
       confirmText: '确认禁用',
       danger: true,
     }
   }
   if (confirmKind.value === 'stop-all') {
     return {
-      title: '停止全部视频推流',
-      message: `将停止当前 ${pushingCount.value} 路推流，确认继续？`,
-      detail: '实时画面会同步中断，可随时重新启动推流。',
+      title: '停止全部视频',
+      message: `将停止当前 ${pushingCount.value} 路视频，确认继续？`,
+      detail: '实时画面会同步中断，可随时重新启动视频。',
       confirmText: '确认停止',
       danger: true,
     }
@@ -115,9 +115,9 @@ function statusTone(camera: CameraInfo): 'live' | 'idle' | 'disabled' | 'error' 
 function statusLabel(camera: CameraInfo): string {
   const tone = statusTone(camera)
   if (tone === 'disabled') return '已禁用'
-  if (tone === 'live') return '推流中'
+  if (tone === 'live') return '视频中'
   if (tone === 'error') return '画面异常'
-  return '未推流'
+  return '未启动'
 }
 
 function previewSrc(camera: CameraInfo): string {
@@ -142,28 +142,28 @@ function playerKey(camera: CameraInfo): string {
 }
 
 function previewTitle(camera: CameraInfo): string {
-  if (busy[camera.id] === 'start') return '正在启动推流'
-  if (busy[camera.id] === 'stop') return '正在停止推流'
+  if (busy[camera.id] === 'start') return '正在启动视频'
+  if (busy[camera.id] === 'stop') return '正在停止视频'
   if (camera.disabled === 1) return '通道已禁用'
-  if (!camera.isPushing) return '尚未推流'
+  if (!camera.isPushing) return '尚未启动视频'
   if (!previewEnabled.value) return '实时预览已暂停'
   if (previewStatus[camera.id] === 'error') return '画面加载失败'
   if (previewStatus[camera.id] === 'playing') return '实时画面'
   if (previewStatus[camera.id] === 'connecting') return '正在连接画面'
   if (!previewSrc(camera)) return '暂无播放地址'
-  return '推流中'
+  return '视频中'
 }
 
 function previewHint(camera: CameraInfo): string {
-  if (busy[camera.id] === 'start') return '正在建立视频通道，请稍候'
-  if (busy[camera.id] === 'stop') return '正在关闭该路视频流'
-  if (camera.disabled === 1) return '启用通道后可恢复推流与实时画面'
-  if (!camera.isPushing) return '启动推流后即可在此查看实时画面'
+  if (busy[camera.id] === 'start') return '正在启动视频，请稍候'
+  if (busy[camera.id] === 'stop') return '正在停止视频'
+  if (camera.disabled === 1) return '启用通道后可启动视频并查看实时画面'
+  if (!camera.isPushing) return '启动视频后即可在此查看实时画面'
   if (!previewEnabled.value) return '打开实时预览即可查看当前画面'
   if (previewStatus[camera.id] === 'error') return '请检查视频流地址或点击重试'
-  if (previewStatus[camera.id] === 'connecting') return '拉取 FLV 视频流中'
+  if (previewStatus[camera.id] === 'connecting') return '拉取 FLV 视频中'
   if (!previewSrc(camera)) return '接口未返回可播放的 FLV 地址'
-  return '视频流已就绪'
+  return '视频已就绪'
 }
 
 function applyPreviewPresence(): void {
@@ -295,7 +295,7 @@ async function startCameras(ids: number[]): Promise<void> {
     nestStore.setCameras(cameras.value)
     if (succeeded) {
       toast.success(
-        succeeded > 1 ? `已启动 ${succeeded} 路推流` : '推流已启动',
+        succeeded > 1 ? `已启动 ${succeeded} 路视频` : '视频已启动',
         succeeded > 1 ? '实时画面正在加载' : cameraName(targets[0]),
       )
     }
@@ -303,7 +303,7 @@ async function startCameras(ids: number[]): Promise<void> {
       toast.warning(`${failed.length} 路启动失败`, failed.join('、'))
     }
   } catch (error) {
-    toast.apiError('启动推流失败', error, '请检查摄像头连接与设备状态')
+    toast.apiError('启动视频失败', error, '请检查摄像头连接与设备状态')
   } finally {
     targets.forEach((camera) => {
       busy[camera.id] = null
@@ -319,7 +319,7 @@ async function stopCameras(ids: number[]): Promise<void> {
     (camera) => ids.includes(camera.id) && camera.isPushing && !busy[camera.id],
   )
   if (!targets.length) {
-    toast.info('当前没有正在推流的通道')
+    toast.info('当前没有正在播放的视频')
     return
   }
 
@@ -349,11 +349,11 @@ async function stopCameras(ids: number[]): Promise<void> {
 
     nestStore.setCameras(cameras.value)
     if (succeeded) {
-      toast.info(succeeded > 1 ? `已停止 ${succeeded} 路推流` : '推流已停止', '实时画面已关闭')
+      toast.info(succeeded > 1 ? `已停止 ${succeeded} 路视频` : '视频已停止', '实时画面已关闭')
     }
     if (failed.length) toast.warning(`${failed.length} 路停止失败`, failed.join('、'))
   } catch (error) {
-    toast.apiError('停止推流失败', error, '请检查设备连接')
+    toast.apiError('停止视频失败', error, '请检查设备连接')
   } finally {
     targets.forEach((camera) => {
       busy[camera.id] = null
@@ -365,12 +365,12 @@ async function stopCameras(ids: number[]): Promise<void> {
 
 function startAll(): void {
   if (!enabledCameras.value.length) {
-    toast.warning('没有已启用的通道', '请先启用摄像头后再启动推流')
+    toast.warning('没有已启用的通道', '请先启用摄像头后再启动视频')
     return
   }
   const idle = enabledCameras.value.filter((camera) => !camera.isPushing)
   if (!idle.length) {
-    toast.info('所有已启用通道均在推流中')
+    toast.info('所有已启用通道均已启动视频')
     return
   }
   void startCameras(idle.map((camera) => camera.id))
@@ -378,7 +378,7 @@ function startAll(): void {
 
 function requestStopAll(): void {
   if (!pushingCount.value) {
-    toast.info('当前没有正在推流的通道')
+    toast.info('当前没有正在播放的视频')
     return
   }
   confirmKind.value = 'stop-all'
@@ -399,7 +399,7 @@ async function setDisabledOne(camera: CameraInfo, next: 0 | 1): Promise<void> {
       await stopStream([camera.id]).catch(() => undefined)
     }
     nestStore.setCameras(cameras.value)
-    toast.success(next === 1 ? '已禁用推流' : '已启用推流', cameraName(camera))
+    toast.success(next === 1 ? '已禁用通道推流' : '已启用通道推流', cameraName(camera))
   } catch (error) {
     camera.disabled = previous
     toast.apiError(next === 1 ? '禁用失败' : '启用失败', error, '请稍后重试')
@@ -439,7 +439,7 @@ async function applyAllDisabled(disabled: 0 | 1): Promise<void> {
     }
     nestStore.setCameras(cameras.value)
     toast.success(
-      disabled === 1 ? '已禁用全部通道' : '已启用全部通道',
+      disabled === 1 ? '已禁用全部通道推流' : '已启用全部通道推流',
       `共 ${cameras.value.length} 路`,
     )
   } catch (error) {
@@ -509,7 +509,7 @@ async function saveEdit(): Promise<void> {
 
     nestStore.setCameras(cameras.value)
     editOpen.value = false
-    toast.success('摄像头配置已保存', rtspChanged && wasPushing ? '地址已更新，请重新启动推流' : name)
+    toast.success('摄像头配置已保存', rtspChanged && wasPushing ? '地址已更新，请重新启动视频' : name)
   } catch (error) {
     editError.value = error instanceof Error ? error.message : '保存失败，请稍后重试'
     toast.apiError('保存摄像头配置失败', error, '请稍后重试')
@@ -609,14 +609,14 @@ onBeforeUnmount(() => {
         <article class="cam-kpi cam-kpi--green">
           <span class="cam-kpi__icon"><AppIcon name="radio" :size="20" /></span>
           <div class="cam-kpi__body">
-            <small>正在推流</small>
+            <small>正在播放</small>
             <strong class="cam-kpi__value">{{ pushingCount }}<em>路</em></strong>
           </div>
         </article>
         <article class="cam-kpi cam-kpi--amber">
           <span class="cam-kpi__icon"><AppIcon name="signalOff" :size="20" /></span>
           <div class="cam-kpi__body">
-            <small>未推流</small>
+            <small>未启动</small>
             <strong class="cam-kpi__value">{{ idleCount }}<em>路</em></strong>
           </div>
         </article>
@@ -650,7 +650,7 @@ onBeforeUnmount(() => {
           @click="startAll"
         >
           <AppIcon :name="batchBusy === 'start' ? 'refresh' : 'play'" :size="14" :class="{ spin: batchBusy === 'start' }" />
-          {{ batchBusy === 'start' ? '启动中' : '全部启动' }}
+          {{ batchBusy === 'start' ? '启动中' : '全部启动视频' }}
         </button>
         <button
           class="cam-ctl"
@@ -659,7 +659,7 @@ onBeforeUnmount(() => {
           @click="requestStopAll"
         >
           <AppIcon :name="batchBusy === 'stop' ? 'refresh' : 'stop'" :size="13" :class="{ spin: batchBusy === 'stop' }" />
-          {{ batchBusy === 'stop' ? '停止中' : '全部停止' }}
+          {{ batchBusy === 'stop' ? '停止中' : '全部停止视频' }}
         </button>
       </div>
     </section>
@@ -681,7 +681,7 @@ onBeforeUnmount(() => {
             @click="applyAllDisabled(0)"
           >
             <AppIcon name="unlock" :size="13" />
-            {{ batchBusy === 'enable' ? '启用中' : '启用全部推流' }}
+            {{ batchBusy === 'enable' ? '启动中' : '启动全部推流' }}
           </button>
           <button
             class="cam-ctl cam-ctl--sm cam-ctl--warn"
@@ -768,7 +768,7 @@ onBeforeUnmount(() => {
                 @click="startCameras([camera.id])"
               >
                 <AppIcon name="play" :size="12" />
-                启动推流
+                启动视频
               </button>
               <button
                 v-else-if="previewStatus[camera.id] === 'error'"
@@ -873,7 +873,7 @@ onBeforeUnmount(() => {
                 @click="stopCameras([camera.id])"
               >
                 <AppIcon :name="busy[camera.id] === 'stop' ? 'refresh' : 'stop'" :size="14" :class="{ spin: busy[camera.id] === 'stop' }" />
-                {{ busy[camera.id] === 'stop' ? '正在停止…' : '停止推流' }}
+                {{ busy[camera.id] === 'stop' ? '正在停止…' : '停止视频' }}
               </button>
               <button
                 v-else
@@ -888,7 +888,7 @@ onBeforeUnmount(() => {
                     ? '正在启动…'
                     : camera.disabled === 1
                       ? '通道已禁用'
-                      : '启动推流'
+                      : '启动视频'
                 }}
               </button>
             </div>
@@ -956,7 +956,7 @@ onBeforeUnmount(() => {
                   spellcheck="false"
                   placeholder="rtsp://admin:password@192.168.10.64:554/..."
                 />
-                <span class="field__hint">修改地址后，正在推流的画面会自动停止，需重新启动</span>
+                <span class="field__hint">修改地址后，正在播放的视频会自动停止，需重新启动</span>
               </label>
 
               <div class="cam-dialog__switch">
@@ -988,7 +988,7 @@ onBeforeUnmount(() => {
       </Transition>
     </Teleport>
 
-    <BackToTopButton />
+    <BackToTopButton :threshold="180" :bottom="28" :right="32" />
   </div>
 </template>
 

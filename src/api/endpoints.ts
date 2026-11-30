@@ -1,4 +1,4 @@
-import { call, unwrap } from './client'
+import { ApiError, call, unwrap } from './client'
 import { camMockEnabled, MOCK_CAMERAS } from './mock'
 import type {
   ApiResult,
@@ -83,7 +83,14 @@ export async function sendFunctionCommand(payload: DebugPayload): Promise<void> 
 
 export async function fetchSystem(): Promise<SystemInfo> {
   const payload = await call<unknown>('/api/getSystem', { method: 'GET' })
-  return unwrap<SystemInfo>(payload)
+  if (payload && typeof payload === 'object') {
+    const record = payload as Record<string, unknown>
+    if (typeof record.code === 'number' && record.code !== 1 && record.code !== 0) {
+      throw new ApiError(typeof record.msg === 'string' && record.msg ? record.msg : '操作失败', record.code)
+    }
+    if ('data' in record) return record.data as SystemInfo
+  }
+  return payload as SystemInfo
 }
 
 export async function fetchPlc(): Promise<PlcConfig> {
