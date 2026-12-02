@@ -89,6 +89,7 @@ export interface CertConfig {
 }
 
 export interface MqttConfig {
+  deviceId?: string
   host: OptionItem[]
   addr: string
   port: number
@@ -104,7 +105,7 @@ export interface MqttConfig {
   sslEnable: number
 }
 
-export interface MqttConfigPayload extends Omit<MqttConfig, 'ssl' | 'sslEnable'> {
+export interface MqttConfigPayload extends Omit<MqttConfig, 'deviceId' | 'ssl' | 'sslEnable'> {
   ssl: {
     enable: number
     list: OptionItem[]

@@ -33,13 +33,17 @@ export const appMenu: MenuGroup[] = [
     label: '调试',
     items: [
       /* 单步 / 点动 / 坐标已合并为同一个调试台，侧栏只保留一个入口 */
-      { name: 'debug-module', title: '单步调试', icon: 'navModuleDebug' },
+      { name: 'debug-module', title: '机械臂调试', icon: 'navModuleDebug' },
+      { name: 'debug-errors', title: '错误码', icon: 'alert' },
       { name: 'module-params', title: '模块参数', icon: 'navParams' },
     ],
   },
   {
-    label: '系统',
-    items: [{ name: 'system', title: '系统服务', icon: 'navSystem' }],
+    label: '系统服务',
+    items: [
+      { name: 'system', title: '系统维护', icon: 'navSystem' },
+      { name: 'system-firmware', title: '固件升级', icon: 'upload' },
+    ],
   },
 ]
 

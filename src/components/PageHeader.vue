@@ -17,8 +17,10 @@ const SUBTITLE: Record<string, string> = {
   'config-mqtt': 'Broker 连接、身份认证与 SSL 证书',
   'debug-module': '按接口文档逐步执行机构动作 · 执行前核对运行状态、轴错误与坐标',
   'debug-jog': '按轴点动控制机构 · 实时回显运行状态与坐标',
+  'debug-errors': 'PLC 轴错误码实时监视 · 每 2 秒自动刷新，可一键清除',
   'module-params': '模块组配置与 Beam 信号位映射',
-  system: '服务状态与维护操作',
+  system: '设备身份、上报频率与系统维护',
+  'system-firmware': '升级包预检、设备前置检查与固件版本回读',
   monitor: '三路摄像头画面与视频状态',
   design: 'FlowHub 设计令牌与组件规范',
 }

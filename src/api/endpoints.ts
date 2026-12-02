@@ -76,6 +76,12 @@ export async function fetchPlcErrors(): Promise<AxisError[]> {
   return []
 }
 
+/** POST /api/clearPlcErr：传入轴号数组，传 [] 表示清除全部轴的错误码；响应为空对象 */
+export async function clearPlcErrors(ids: number[] = []): Promise<void> {
+  const response = await call<ApiResult>('/api/clearPlcErr', json(ids))
+  if (response !== undefined) unwrap(response)
+}
+
 export async function sendFunctionCommand(payload: DebugPayload): Promise<void> {
   const response = await call<unknown>('/api/functionDebug', json(payload))
   if (response !== undefined) unwrap(response)
@@ -88,9 +94,21 @@ export async function fetchSystem(): Promise<SystemInfo> {
     if (typeof record.code === 'number' && record.code !== 1 && record.code !== 0) {
       throw new ApiError(typeof record.msg === 'string' && record.msg ? record.msg : '操作失败', record.code)
     }
-    if ('data' in record) return record.data as SystemInfo
+    /**
+     * Apifox 定义为 data.deviceId + data.ver，设备实机当前返回扁平
+     * deviceId + version。这里统一收敛为 SystemInfo，避免版本号丢失。
+     */
+    const envelope = record.data
+    const source =
+      envelope && typeof envelope === 'object'
+        ? (envelope as Record<string, unknown>)
+        : record
+    return {
+      deviceId: String(source.deviceId ?? ''),
+      ver: String(source.ver ?? source.version ?? ''),
+    }
   }
-  return payload as SystemInfo
+  return { deviceId: '', ver: '' }
 }
 
 export async function fetchPlc(): Promise<PlcConfig> {

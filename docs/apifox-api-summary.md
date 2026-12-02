@@ -1,7 +1,7 @@
 # 机巢系统 Apifox 接口总结
 
 > 数据来源：Apifox 项目「机巢系统」（项目 ID：`8625028`，分支：`main`，目录：`机巢管理系统`）。  
-> 采集方式：`apifox endpoint list` + 24 次 `apifox endpoint get`；采集日期：2026-11-29。  
+> 采集方式：`apifox endpoint list` + 24 次 `apifox endpoint get`；采集日期：2026-12-01；快照时间：`2026-12-01T02:16:34.360Z`。  
 > 原始快照：[`docs/apifox-endpoints.json`](apifox-endpoints.json)。整体 `apifox export` 被服务端返回 403，因此本文以可正常读取的逐接口详情为准。
 
 ## 1. 总览
@@ -10,8 +10,8 @@
 - 业务接口路径统一以 `/api/` 开头。前端开发代理默认把业务请求转发到 `http://117.140.203.9:8970`，登录认证接口 `/api/captcha`、`/api/login` 走 `http://117.140.203.9:8901`。
 - Apifox 项目另有 4 个目录「机巢MQTT协议」「机巢硬件协议」「机巢MQTT协议V3」，但本次 `endpoint list` 返回的 24 个接口全部属于「机巢管理系统」目录；MQTT/硬件协议目录中没有 HTTP 接口条目。
 - 常见响应为 `{ code, msg, data? }`，但存在例外：`/api/getRunStatus` 只有 `{ data }`；`/api/testRead` 顶层为 `{ code, msg, value }`；多个写接口响应 schema 为空。
-- 前端 `src/api/client.ts` 约定数值 `code !== 1` 即失败；Apifox 中 `/api/getSystem`、`/api/getAxisPosition` 的成功示例却是 `code=0`，接入前必须统一。
-- 本文中的账号、密码、RTSP 地址均为 Apifox 示例值，已按原文保留；对外发布文档时应脱敏。
+- 前端 `src/api/client.ts` 的通用 `unwrap()` 约定数值 `code !== 1` 即失败；Apifox 中 `/api/getSystem`、`/api/getAxisPosition` 的成功示例却是 `code=0`。当前前端已对这两个接口做局部兼容，接入或新增调用时不要去掉兼容逻辑。
+- 本文中的账号、密码、RTSP 地址均为 Apifox 示例值；Markdown 已对明文凭据脱敏，原始快照仍保留 Apifox 原文，对外分发原始 JSON 前应再次脱敏。
 
 ### 1.1 项目环境
 
@@ -59,7 +59,7 @@
 | 范围 | 数量 | 说明 |
 | --- | --- | --- |
 | Apifox 业务接口 | 24 | 本文完整记录 |
-| `src/api/endpoints.ts` 已调用业务路径 | 20 | 未调用 `/api/clearPlcErr`、`/api/getActionLog`、`/api/getInitialPosition`、`/api/setInitialPosition` |
+| `src/api/endpoints.ts` 已调用业务路径 | 23 | 仅未调用 `/api/getActionLog`；`/api/clearPlcErr`、`/api/getInitialPosition`、`/api/setInitialPosition` 已补齐 |
 | 前端额外认证接口 | 2 | `/api/captcha`、`/api/login`，不在 Apifox 24 个业务接口内 |
 
 认证接口约定：
@@ -167,8 +167,8 @@
 
 #### `GET /api/getMqtt` 获取MQTT参数
 
-- **用途**：读取 MQTT 接入配置、可选枚举项、证书文件名与 SSL 配置。
-- **设备 ID**：不在本接口返回，统一由 `GET /api/getSystem` 提供。
+- **用途**：读取 MQTT 接入配置、设备 ID、可选枚举项、证书文件名与 SSL 配置。
+- **设备 ID**：Apifox 当前响应 schema / 示例已恢复 `data.deviceId`；前端仍兼容从 `GET /api/getSystem` 读取设备编号。
 - **请求参数**：Query 无；Body `type=none`。Apifox 的 `requestBody.jsonSchema` / `requestBody.examples` 实际保存了一份响应结构示例，字段使用 `isSelect` 与 `ssl:{enable,list}`，不应作为 GET 请求体。
 - **响应字段**：
 
@@ -176,6 +176,7 @@
 | --- | --- | --- |
 | `code` | integer | `1` 成功，其他失败 |
 | `msg` | string | 消息 |
+| `data.deviceId` | string | 设备 ID；`GET /api/getSystem` 也可提供设备编号 |
 | `data.host[]` | array | host 方案列表，元素 `{ num, text, isSelected }` |
 | `data.addr` | string | MQTT 地址 / IP |
 | `data.port` | integer | 端口 |
@@ -191,13 +192,13 @@
 | `data.sslEnable` | integer | 是否开启 SSL |
 
 - **请求示例**：无（GET 无 Body）。
-- **响应示例**：`{"code":1,"msg":"","data":{"host":[{"num":0,"text":"mqtts://","isSelected":1},{"num":1,"text":"mqtt://","isSelected":0}],"addr":"192.168.1.10","port":1883,"clientId":"JBYUAD-8AF33CB25E899","qos":[{"num":0,"text":"QOS 0","isSelected":0},{"num":1,"text":"QOS 1","isSelected":0},{"num":2,"text":"QOS 2","isSelected":1}],"keepalive":10,"serverId":"server12345678","user":"admin","passwd":"***","ver":[{"num":0,"text":"3.1.1","isSelected":1},{"num":1,"text":"5.0","isSelected":0}],"cert":{"caFile":"ca-cert.pem","certFile":"client-cert.pem","keyFile":"client-key.pem"},"sslEnable":1,"ssl":[{"num":0,"text":"不认证","isSelected":0},{"num":1,"text":"服务器认证","isSelected":0},{"num":2,"text":"双向认证","isSelected":1}]}}`
+- **响应示例**：`{"code":1,"msg":"","data":{"deviceId":"JBYUAD-8AF33CB25E899","host":[{"num":0,"text":"mqtts://","isSelected":1},{"num":1,"text":"mqtt://","isSelected":0}],"addr":"192.168.1.10","port":1883,"clientId":"JBYUAD-8AF33CB25E899","qos":[{"num":0,"text":"QOS 0","isSelected":0},{"num":1,"text":"QOS 1","isSelected":0},{"num":2,"text":"QOS 2","isSelected":1}],"keepalive":10,"serverId":"server12345678","user":"admin","passwd":"***","ver":[{"num":0,"text":"3.1.1","isSelected":1},{"num":1,"text":"5.0","isSelected":0}],"cert":{"caFile":"ca-cert.pem","certFile":"client-cert.pem","keyFile":"client-key.pem"},"sslEnable":1,"ssl":[{"num":0,"text":"不认证","isSelected":0},{"num":1,"text":"服务器认证","isSelected":0},{"num":2,"text":"双向认证","isSelected":1}]}}`
 - **Apifox 备注**：请求体槽位中的示例与响应 schema 不一致：请求体示例使用 `isSelect` + `ssl:{enable,list}`，响应 schema / 响应示例使用 `isSelected` + `ssl[]` + `sslEnable`。示例包含明文 `passwd`，本文已用 `***` 替换。
 
 #### `POST /api/setMqtt` 设置MQTT参数
 
 - **用途**：写入 MQTT 接入配置、枚举项、证书文件名与 SSL 配置。
-- **设备 ID**：不作为本接口请求参数；如需展示设备编号，读取 `GET /api/getSystem`。
+- **设备 ID**：仍不作为本接口请求参数；如需展示设备编号，可读取 `GET /api/getMqtt` 返回的 `data.deviceId`，或继续兼容 `GET /api/getSystem`。
 - **请求参数**：`application/json` Body。
 
 | 字段 | 类型 | 必填 | 说明 |
@@ -380,6 +381,10 @@
 
 | cmd | 功能 | 前提条件 |
 | --- | --- | --- |
+| `requestLand` | 停机坪升起（无飞机） | — |
+| `takeoffClosing` | 停机坪下降（无飞机） | — |
+| `requestTakeoff` | 停机坪升起松开起落架（有飞机） | — |
+| `requestLandClose` | 归中并下降（有飞机） | — |
 | `armToHome` | 机械臂移动至 Home 点 | 如果不在原点，先回到工作原点 |
 | `armHomeToZero` | 机械臂从 Home 点推出至工作区原点 | 机械臂要在 home 点 |
 | `armWorkToZero` | 机械臂从工作区回到工作区原点 | 机械臂在工作区 |
@@ -464,7 +469,7 @@
 
 #### `GET /api/getSystem` 获取系统参数
 
-- **用途**：读取设备 ID 与固件版本号；`deviceId` 仅由该接口返回。
+- **用途**：读取设备 ID 与固件版本号；`GET /api/getMqtt` 当前也会返回 `data.deviceId`，本接口可作为前端兼容的设备编号来源。
 - **请求参数**：Query 无；Body 无（`type=none`）。
 - **响应字段**：`code` integer 必填；`msg` string 必填；`data` object 必填，包含 `data.deviceId` string 必填（设备 ID）、`data.ver` string 必填（固件版本号）。
 - **响应示例**：`{"code":0,"msg":"","data":{"deviceId":"JBYUAD-D32C154FE8989","ver":"v 1.0.0"}}`
@@ -525,7 +530,7 @@
 
 ### 3.1 全局约定
 
-- `src/api/client.ts` 的 `unwrap()` 把数值 `code !== 1` 视为错误；有 `data` 时返回 `data`，否则返回原对象。
+- `src/api/client.ts` 的通用 `unwrap()` 把数值 `code !== 1` 视为错误；有 `data` 时返回 `data`，否则返回原对象。`/api/getSystem`、`/api/getAxisPosition` 已在各自调用函数中局部兼容 `code=0`。
 - `/api/testRead` 是 `{code,msg,value}`，不是 `data` 信封；`/api/getRunStatus` 只有 `{data}` 且无 `code/msg`；多个写接口响应 schema 为空 `{}` 且无示例。
 - `call()` 只在有 `body` 时自动加 `Content-Type: application/json`；登录接口显式改为 `application/x-www-form-urlencoded` 并 `credentials: 'include'`。
 - 业务接口未设置 `credentials`；若设备鉴权依赖 `sid` Cookie，跨端口 / 跨源部署时需验证 Cookie 是否随业务请求发送。
@@ -536,50 +541,51 @@
 
 | 接口 | Apifox 定义 / 示例 | 前端实现差异 | 建议 |
 | --- | --- | --- | --- |
-| `/api/getMqtt` | GET 但 `requestBody.type=none` 却带完整响应形态 JSON schema / 示例；响应 schema / 示例用 `isSelected` + `sslEnable` + `ssl:[]`；请求体示例却用 `isSelect` + `ssl:{enable,list}`；不再返回 `deviceId` | `fetchMqtt()` GET 无 body，`unwrap()` 后按 `MqttConfig` 解析，类型期望 `isSelected/sslEnable/ssl[]` | 忽略 GET 的 requestBody 建模；与后端确认统一 `isSelected` 和扁平 `sslEnable` + `ssl[]`，避免 `isSelect` / 嵌套 `ssl` 混用；设备 ID 改由 `GET /api/getSystem` 读取 |
-| `/api/setMqtt` | 请求 schema 是 `isSelected` + `sslEnable` + `ssl:[]`；请求示例却是 `isSelected` + 嵌套 `ssl:{enable,list}` 且无 `sslEnable`；响应 `{code,msg}`；不再包含 `deviceId` | `saveMqtt()` 把 `MqttConfig` 转成了嵌套 `ssl:{enable,list}`，跟示例一致、跟 schema 不一致；`serverId` 在 schema 可选但前端总传；不发送 `deviceId` | 确认后端真实格式：要么修 schema 为嵌套，要么修前端为扁平；当前二者选一，不能混用 |
+| `/api/getMqtt` | GET 但 `requestBody.type=none` 却带完整响应形态 JSON schema / 示例；响应 schema / 示例用 `isSelected` + `sslEnable` + `ssl:[]` 且已恢复 `data.deviceId`；请求体示例却用 `isSelect` + `ssl:{enable,list}` | `fetchMqtt()` GET 无 body，`unwrap()` 后按 `MqttConfig` 解析；配置页另调用 `fetchSystem()` 读取设备 ID | 忽略 GET 的 requestBody 建模；与后端确认统一 `isSelected` 和扁平 `sslEnable` + `ssl[]`，避免 `isSelect` / 嵌套 `ssl` 混用；设备 ID 可优先取本接口 `data.deviceId`，但建议保留 `GET /api/getSystem` 兜底 |
+| `/api/setMqtt` | 请求 schema 是 `isSelected` + `sslEnable` + `ssl:[]`；请求示例却是 `isSelected` + 嵌套 `ssl:{enable,list}` 且无 `sslEnable`；响应 `{code,msg}`；请求体仍不含 `deviceId` | `saveMqtt()` 把 `MqttConfig` 转成了嵌套 `ssl:{enable,list}`，跟示例一致、跟 schema 不一致；`serverId` 在 schema 可选但前端总传 | 确认后端真实格式：要么修 schema 为嵌套，要么修前端为扁平；当前二者选一，不能混用 |
 | `/api/getCamera` | 响应 schema：`data` 是摄像头数组；响应示例：`data:{camera:[...]}`；`isPushing` schema 是 boolean，示例是 `1`；URL 可能带 Markdown 包装 | `fetchCameras()` 同时兼容数组和 `{camera:[]}`，并把 `isPushing` 归一为 boolean，还清洗 `rtsp/flv` URL | 后端统一一种 `data` 形状；在确认前保留前端兼容逻辑 |
 | `/api/setCamera` | 请求 schema 存在：数组 `{id,name,disabled,rtsp}`；响应 schema `{}` 且无示例 | `saveCameras()` 发送同结构数组；空响应时 `unwrap(undefined)` 不会报错，但返回类型标成 `ApiResult` 不准确 | 补充响应契约，按空响应或 `{code,msg}` 二选一 |
 | `/api/startStream` | 请求 `[integer]`；响应 `data:[{id,result,rtsp,rtmp,ws,http}]`，`result` schema 为 boolean，示例只有 `{id,result:1}` | `startStream(ids)` 发 `[0,1]`；`unwrap()` 取 `data`；`StreamResult.result` 为 `number｜boolean` | 保持整数数组请求；确认 `result` 类型，URL 字段按可选处理 |
 | `/api/stopStream` | 请求 `[{id}]`；响应 `data:[{id,result:integer}]` | `stopStream(ids)` 发 `ids.map(id => ({id}))`，与 schema 一致 | 不要改成 `[0,1]`；`result` 按 number / boolean 兼容即可 |
 | `/api/uploadCert` | 请求 schema 是 `["array","null"]`，元素 `{num,text}`，`text` 为 base64 证书内容；`num` 0/1/2；响应 `{code,msg}` | `uploadCert(num,text)` 发 `[ {num,text} ]`，不是 multipart 文件上传 | 文档应写「按编号上传 base64 文本」；schema 实际存在 |
-| `/api/clearPlcErr` | 请求 schema 是整数数组；描述称默认传 `[]` 清除全部 10 个轴；响应 `{}` 无示例；示例里带 `//` 注释，非合法 JSON | 前端未实现 | 实现时传 `[]`；不要复制示例注释；需补响应契约 |
+| `/api/clearPlcErr` | 请求 schema 是整数数组；描述称默认传 `[]` 清除全部 10 个轴；响应 `{}` 无示例；示例里带 `//` 注释，非合法 JSON | `clearPlcErrors(ids = [])` 已实现，错误码页通过二次确认调用；响应为空时只做条件性 `unwrap()` | 传 `[]` 清除全部；不要复制示例注释；仍需补响应契约 |
 | `/api/testWrite` | schema 必填 `registerId`、`values:int[]`、`functionCode:string`；示例却用单数 `value` 且省略 `functionCode`；响应 `{}` | `WriteRegisterPayload` 用 `values`，`functionCode?` 为 `number｜string` 且可选 | 确认后端收 `values` 还是 `value`；若按 schema 应补 `functionCode`；响应按空处理 |
 | `/api/setPlc` | 请求 `port:integer`；示例 `"502"` 是字符串；响应 `{code,msg}` | `savePlc()` 用 `Number(payload.port)` 主动转整数 | 前端保持发整数，修 Apifox 示例 |
 | `/api/getPlc` | 响应 schema `port:integer`；示例 `"502"` 是字符串 | `PlcConfig.port` 为 `number｜string`，后续保存时再转数字 | 建议后端统一返回整数；前端可保留宽松类型 |
 | `/api/getRunStatus` | 响应只有 `{data:{...}}`，无 `code/msg`；示例含旧字段 `Temperature` / `Humidity` / `mvUav0`，并缺失大量 schema required 字段 | `fetchRunStatus()` 特判 `data` 信封；`normalizeRunStatus()` 映射旧字段并补默认值 | 不要对该接口套 `code=1` 校验；推动后端返回完整 schema 字段，保留归一化兜底 |
 | `/api/getPlcErr` | GET，但 Apifox 里 `requestBody.type=application/json` 且空对象 schema；响应 `{code,msg,data:[]}` | `fetchPlcErrors()` GET 无 body；`unwrap()` 取数组，也兼容对象里第一个数组字段 | 删除 Apifox 中 GET 的 requestBody 建模；前端兼容逻辑可保留 |
 | `/api/testRead` | 响应顶层是 `{code,msg,value:int[]}`，不是 `data`；示例 `code=1` | `readRegisters()` 调用 `unwrap()` 后返回原 response，因此能拿到 `value` | 明确为信封例外；若后端改成 `data.value`，需同步改前端 |
-| `/api/getSystem` | schema `{code,msg,data:{deviceId,ver}}`，但成功示例是 `code:0`；`deviceId` 唯一来源 | `fetchSystem()` 特判 `code=0` / `code=1` 为成功并读取 `data`；MQTT 配置页与机巢状态页均从该接口读取设备 ID | 统一为 `code=1`；当前前端保留 `code=0` 兼容，不要全局放宽 `unwrap` |
-| `/api/getAxisPosition` | schema `{code,msg,data:[{num,position}]}`，成功示例也是 `code:0` | `fetchAxisPosition()` 检测到 `'code' in payload` 后调用 `unwrap()`，同样会抛错 | 同 `/api/getSystem`；当前对示例数据不可用 |
+| `/api/getSystem` | schema `{code,msg,data:{deviceId,ver}}`，但成功示例是 `code:0`；`GET /api/getMqtt` 当前也返回 `deviceId` | `fetchSystem()` 特判 `code=0` / `code=1` 为成功，并兼容扁平 `deviceId` / `version` 与 `data.deviceId` / `data.ver`；MQTT 配置页仍从该接口读取设备 ID | 统一为 `code=1`；当前前端保留 `code=0` 兼容，不要全局放宽 `unwrap` |
+| `/api/getAxisPosition` | schema `{code,msg,data:[{num,position}]}`，成功示例也是 `code:0` | `fetchAxisPositions()` 已特判 `code=0` / `code=1` 并直接读取 `data`；另有 `fetchAxisPosition()` 通用兼容函数 | 同 `/api/getSystem`；新代码优先使用 `fetchAxisPositions()` |
 | `/api/getActionLog` | 查询参数：`current` 必填 integer、`size` 必填且支持 10/20/50、`start/end` 可选字符串 `YYYY-MM-DD HH:mm:ss`；响应分页 `data:{current,pages,records,size,total}`；示例 `current:0` 疑似 0 基页码 | 前端未实现 | 用 GET query string，不要放 body；确认 `current` 是 0 基还是 1 基；`records` 字段为 `time/level/action/msg/source/tid` |
-| `/api/getInitialPosition` | 响应 `{code,msg,data:[{name,realPosition,defaultPosition,id}]}`，说明 `1-成功 0-失败`，示例 `code=1` | 前端未实现 | 补类型化调用；字段均为 string |
-| `/api/setInitialPosition` | 请求 `{realPosition:string,id:string}`；响应 `{code,msg}`，示例 `code=1` | 前端未实现 | 补类型化调用；`id` 保持字符串 |
-| `/api/jobDebug` | 请求 schema 必填 `{num,enable,direction}`；响应 `{}` 无示例 | `jobDebug()` 实际发送 `{}`，空响应时自行合成 `{code:1,msg:'请求已提交'}` | 与 Apifox schema 明显冲突：确认 `{}` 是「停止 / 空操作」还是文档错误；按 schema 应传轴号、使能、方向 |
-| `/api/stepDebug` | 请求 `{cmd,data}` 均必填；响应 `{code,msg,data:{}}` | 前端已实现 `stepDebug(payload)`，并在 `unwrap()` 后返回完整 `ApiResult` | 保证 `data` 始终传 `{}` 即可 |
+| `/api/getInitialPosition` | 响应 `{code,msg,data:[{name,realPosition,defaultPosition,id}]}`，说明 `1-成功 0-失败`，示例 `code=1` | `fetchInitialPositions()` 已实现，并按 `id` 去重；字段均为 string | 保持动态使用 `data[].id`，不要硬编码坐标清单 |
+| `/api/setInitialPosition` | 请求 `{realPosition:string,id:string}`；响应 `{code,msg}`，示例 `code=1` | `saveInitialPosition(id, realPosition)` 已实现，`id` 保持字符串 | 保持 `id` 字符串类型；写入后重新读取坐标 |
+| `/api/jobDebug` | 请求 schema 必填 `{num,enable,direction}`；响应 `{}` 无示例 | `jobDebug(payload: JobDebugPayload)` 已按 schema 发送轴号、使能、方向；空响应时合成 `{code:1,msg:'请求已提交'}` | 响应契约仍缺失；保持按 schema 传参，避免退回空对象 |
+| `/api/stepDebug` | 请求 `{cmd,data}` 均必填；响应 `{code,msg,data:{}}`；2026-11-30 说明新增 4 个流程类命令 | `stepDebug(payload)` 已实现；`ARM_COMMAND_GROUPS` 当前包含机械臂、夹爪、机巢机构命令，未包含新增流程类命令 | 保证 `data` 始终传 `{}`；如需在调试页开放流程类命令，再补 UI 常量与仿真映射 |
 | `/api/functionDebug` | `cmd` 必填，`data` 可选对象；响应 `{code,msg}` | `DebugPayload` 把 `data` 定义为必填，前端总是传 | 无运行时冲突，可把 `data` 放宽为可选以贴合文档 |
 | `/api/setSystem` | 请求 `{reportInterval:int}`；响应 `{}` 无示例 | `setSystem()` 结构正确，空响应下 `unwrap()` 无害 | 补响应契约；不要假设一定有 `code/msg` |
 | `/api/reboot` | `isSystem?` integer，默认 0；描述有错别字「不穿」；响应 `{code,msg}` | `reboot(isSystem=0)` 总是传 `{isSystem:0}` | 一致；文档修错别字即可 |
 
 ### 3.3 README 与当前代码差异
 
-README 的「接口对接」段落仍写「16 个接口」及若干旧路径；实际代码和 Apifox 现状如下：
+README 的「接口对接」段落仍写「16 个接口」及若干旧路径；其中 `VITE_USE_MOCK`、超时说明和摄像头 Mock 逻辑已部分修正，仍待同步项如下：
 
 | README 旧描述 | 当前实际 |
 | --- | --- |
-| 全部 16 个接口 | Apifox 24 个业务接口，`src/api/endpoints.ts` 调用其中 20 个 |
+| 全部 16 个接口 | Apifox 24 个业务接口，`src/api/endpoints.ts` 调用其中 23 个，仅 `/api/getActionLog` 未实现 |
 | `POST /api/getPlc`、`POST /api/savePlc` | `GET /api/getPlc`、`POST /api/setPlc` |
 | `POST /api/getCamera`、`POST /api/saveCamera` | `GET /api/getCamera`、`POST /api/setCamera` |
-| `VITE_USE_MOCK` | `VITE_CAMERA_MOCK` |
-| 2.5s 超时、自动退回演示数据 | `TIMEOUT = 8000` ms；无全局自动降级逻辑 |
+| `VITE_USE_MOCK` | 已修复：README 当前使用 `VITE_CAMERA_MOCK` |
+| 目录结构注释仍写 2.5s / 自动降级 | `src/api/client.ts` 为 `TIMEOUT = 8000`；README 已改为无自动降级 |
 | `VITE_API_TARGET=http://192.168.12.1:7810` | `vite.config.ts` 默认 `http://117.140.203.9:8970` |
+| MQTT 段写「设备 ID 由 `GET /api/getSystem` 提供」 | 最新 Apifox 中 `GET /api/getMqtt` 也返回 `data.deviceId`；前端仍保留 `GET /api/getSystem` 兼容 |
 
 ### 3.4 建议优先级
 
-1. 先统一 `code`：`/api/getSystem`、`/api/getAxisPosition` 的 `code=0` 成功示例会让当前前端直接报错。
+1. 先统一 `code`：`/api/getSystem`、`/api/getAxisPosition` 的 `code=0` 成功示例仍与通用 `unwrap()` 约定不一致，当前靠局部兼容兜底。
 2. 再统一 MQTT：`isSelect/isSelected`、扁平 `sslEnable+ssl[]` 与嵌套 `ssl:{enable,list}` 三套形态不能并存。
-3. 修正 `/api/jobDebug` 请求体、`/api/testWrite` 的 `values/value` 和 `functionCode`。
-4. 补齐 4 个未实现接口，并同步修正 README 的接口数量、方法名、Mock 开关、超时和默认地址。
+3. 修正 `/api/testWrite` 的 `values/value` 和 `functionCode`；`/api/jobDebug` 请求体已按 schema 修正。
+4. 补齐剩余 `/api/getActionLog` 类型化调用，并同步修正 README 的接口数量、方法名、Mock 开关、超时和默认地址。
 5. 把 24 个接口状态从 `developing` 推进到明确版本，补充所有空响应 schema，并移除 GET 接口上的错误 `requestBody` 建模。
 
 ## 4. 复核方式
@@ -597,4 +603,4 @@ apifox environment list --project 8625028
 apifox branch list --project 8625028 --type all
 ```
 
-本次完整逐接口原始快照见 [`docs/apifox-endpoints.json`](apifox-endpoints.json)，可直接用于后续 diff、生成 OpenAPI 或导入其他工具。
+本次完整逐接口原始快照见 [`docs/apifox-endpoints.json`](apifox-endpoints.json)（`snapshotAt: 2026-12-01T02:16:34.360Z`），可直接用于后续 diff、生成 OpenAPI 或导入其他工具。

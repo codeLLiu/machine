@@ -14,6 +14,7 @@ import type { InitialPositionItem } from '@/api/types'
 import {
   ARM_AXIS_META,
   ARM_COMMAND_GROUPS,
+  ARM_COMMANDS,
   ARM_POSES,
   buildMarkers,
   parseCoordName,
@@ -23,7 +24,7 @@ import {
 import { useToast } from '@/composables/toast'
 import { useNestStore } from '@/stores/nest'
 
-type TabKey = 'step' | 'jog' | 'init' | 'axis'
+type TabKey = 'step' | 'jog' | 'feature' | 'coord'
 type SceneView = 'iso' | 'top' | 'front'
 type ConsoleMode = 'sim' | 'live'
 
@@ -35,12 +36,24 @@ interface ConsoleLog {
   detail: string
 }
 
+interface FeatureCard {
+  key: string
+  title: string
+  desc: string
+  state: string
+  on: boolean
+  metrics: Array<{ label: string; value: string }>
+  commands: ArmCommand[]
+}
+
 const TABS: Array<{ key: TabKey; label: string }> = [
-  { key: 'step', label: '单步调试' },
+  { key: 'feature', label: '功能调试' },
   { key: 'jog', label: '点动调试' },
-  { key: 'init', label: '初始坐标' },
-  { key: 'axis', label: '轴坐标' },
+  { key: 'step', label: '单步调试' },
+  { key: 'coord', label: '坐标' },
 ]
+
+const COMMAND_MAP = new Map(ARM_COMMANDS.map((item) => [item.cmd, item]))
 
 const VIEWS: Array<{ key: SceneView; label: string }> = [
   { key: 'iso', label: '总览' },
@@ -84,10 +97,13 @@ const {
   runCommand,
 } = useArmRobot()
 
-const tab = ref<TabKey>('step')
+const tab = ref<TabKey>('feature')
 const mode = ref<ConsoleMode>('sim')
 const sceneRef = ref<InstanceType<typeof ArmScene> | null>(null)
 const sceneView = ref<SceneView>('iso')
+const coordTab = ref<'axes' | 'init'>('axes')
+const coordQuery = ref('')
+const lastAxisTime = ref('')
 
 const busy = ref(false)
 const busyCmd = ref('')
@@ -131,6 +147,14 @@ const liftText = computed(() => {
 
 const markers = computed(() => buildMarkers(coords.value, selectedGroup.value))
 
+const filteredCoords = computed(() => {
+  const query = coordQuery.value.trim().toLowerCase()
+  if (!query) return coords.value
+  return coords.value.filter(
+    (item) => item.name.toLowerCase().includes(query) || String(item.id).includes(query),
+  )
+})
+
 const hoverTip = computed(() => {
   const command = hoverCommand.value
   if (!command) return '点击动作按钮下发指令；仿真模式会先在本地校验前提条件。'
@@ -171,6 +195,69 @@ const componentChips = computed(() => {
   return chips
 })
 
+/** 按机构组织的功能验证卡片：当前状态 + 实时读数 + 单功能按钮 */
+const featureCards = computed<FeatureCard[]>(() => {
+  const pick = (cmds: string[]): ArmCommand[] =>
+    cmds.map((cmd) => COMMAND_MAP.get(cmd)).filter((item): item is ArmCommand => Boolean(item))
+
+  return [
+    {
+      key: 'jaw',
+      title: '夹爪',
+      desc: '开合 / 夹持',
+      state: gripText.value,
+      on: Boolean(carrying.value) || jaw.value > 0.5,
+      metrics: [
+        { label: '开合', value: jaw.value > 0.5 ? '张开' : '闭合' },
+        { label: '夹持', value: carrying.value ? '有电池' : '空' },
+      ],
+      commands: pick(['jawRelease', 'jawFixed']),
+    },
+    {
+      key: 'lift',
+      title: '停机坪升降',
+      desc: '平台推力 / 高度',
+      state: liftText.value,
+      on: axes.value[3] >= 230,
+      metrics: [{ label: '高度', value: `${Math.round(axes.value[3])}` }],
+      commands: pick(['liftUp']),
+    },
+    {
+      key: 'center',
+      title: '归中机构',
+      desc: '两侧推杆同步靠拢',
+      state: centered.value ? '已归中' : '未归中',
+      on: centered.value,
+      metrics: [
+        { label: 'X', value: `${Math.round(axes.value[4])}` },
+        { label: 'Y', value: `${Math.round(axes.value[5])}` },
+      ],
+      commands: pick(['center']),
+    },
+    {
+      key: 'prop',
+      title: '收桨机构',
+      desc: '桨叶收拢 / 展开',
+      state: folded.value ? '已收桨' : '桨叶展开',
+      on: folded.value,
+      metrics: [
+        { label: 'X', value: `${Math.round(axes.value[6])}` },
+        { label: 'Y', value: `${Math.round(axes.value[7])}` },
+      ],
+      commands: pick(['Propeller']),
+    },
+    {
+      key: 'uav',
+      title: 'M400 按键',
+      desc: '开关机 / 对频',
+      state: uavOn.value ? '已开机' : '关机',
+      on: uavOn.value,
+      metrics: [{ label: '电池', value: uavBattery.value ? '在位' : '已取下' }],
+      commands: pick(['jawUavPower', 'jawUavMatch']),
+    },
+  ]
+})
+
 /* ---------------- 日志 ---------------- */
 
 function pushLog(type: ConsoleLog['type'], title: string, detail = ''): void {
@@ -186,6 +273,10 @@ function pushLog(type: ConsoleLog['type'], title: string, detail = ''): void {
 
 function toggleLog(): void {
   logCollapsed.value = !logCollapsed.value
+}
+
+function clearLogs(): void {
+  logs.value = []
 }
 
 function sleep(ms: number): Promise<void> {
@@ -225,6 +316,7 @@ async function readAxis(notify = false): Promise<boolean> {
     const list = await fetchAxisPositions()
     if (!list.length) throw new Error('接口未返回轴坐标')
     applyAxisPositions(list)
+    lastAxisTime.value = new Date().toLocaleTimeString('zh-CN', { hour12: false })
     if (notify) {
       toast.success('轴坐标已刷新', `共 ${list.length} 个轴`)
       pushLog('success', '轴坐标读取完成', `共 ${list.length} 个轴`)
@@ -555,13 +647,30 @@ function switchView(view: SceneView): void {
 
 /* ---------------- 初始坐标 ---------------- */
 
+/** 名称里可能带空格（「机械臂 X 轴」），匹配前先去掉空白 */
 function axisIndexForName(name: string): number {
-  const matched = name.match(/机械臂([XYZ])轴/)
-  if (matched) return 'XYZ'.indexOf(matched[1])
-  if (/升降平台/.test(name)) return 3
-  const center = name.match(/(归中|收桨)([XY])轴/)
+  const compact = name.replace(/\s+/g, '')
+  const arm = compact.match(/机械臂([XYZ])轴/)
+  if (arm) return 'XYZ'.indexOf(arm[1])
+  if (/升降平台/.test(compact)) return 3
+  const center = compact.match(/(归中|收桨)([XY])轴/)
   if (center) return (center[1] === '归中' ? 4 : 6) + 'XY'.indexOf(center[2])
   return -1
+}
+
+/** 轴坐标接口即实时坐标：直接取轮询到的轴值 */
+function liveText(coord: InitialPositionItem): string {
+  const index = axisIndexForName(coord.name)
+  if (index < 0) return '—'
+  return String(Math.round(axes.value[index]))
+}
+
+function liveDelta(coord: InitialPositionItem): string {
+  const index = axisIndexForName(coord.name)
+  if (index < 0) return ''
+  const value = deltaOf(index)
+  if (!value) return ''
+  return `${value > 0 ? '+' : ''}${value}`
 }
 
 function groupOf(name: string): string {
@@ -610,28 +719,34 @@ async function writeCoord(coord: InitialPositionItem): Promise<void> {
   }
 }
 
-/* ---------------- 轴坐标 ---------------- */
-
-function axisPercent(num: number): number {
-  const meta = ARM_AXIS_META[num]
-  const ratio = ((axes.value[num] - meta.min) / (meta.max - meta.min)) * 100
-  return Math.max(0, Math.min(100, Math.round(ratio)))
-}
+/* ---------------- 作业前基准 ---------------- */
 
 function deltaOf(num: number): number | null {
   if (!baseline.value) return null
   return Math.round(axes.value[num] - baseline.value[num])
 }
 
-function deltaText(num: number): string {
+function axisDeltaText(num: number): string {
   const value = deltaOf(num)
   if (value === null) return '—'
   return `${value > 0 ? '+' : ''}${value}`
 }
 
+/** 各轴在量程内的位置，用于行程条 */
+function axisPercent(num: number): number {
+  const meta = ARM_AXIS_META[num]
+  const ratio = ((axes.value[num] - meta.min) / (meta.max - meta.min)) * 100
+  return Math.max(0, Math.min(100, Math.round(ratio)))
+}
+
 function recordBaseline(): void {
   baseline.value = axes.value.slice(0, 8)
-  toast.success('已记录作业前基准', '再次获取坐标即可查看 Δ')
+  toast.success('已记录作业前基准', '实时坐标旁会显示相对基准的 Δ')
+}
+
+function clearBaseline(): void {
+  baseline.value = null
+  toast.info('已清除基准', '实时坐标不再显示 Δ')
 }
 
 /* ---------------- 生命周期 ---------------- */
@@ -681,7 +796,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="arm-console">
-    <section class="stage">
+    <section class="stage-wrap">
       <ArmScene
         ref="sceneRef"
         :axes="axes"
@@ -697,48 +812,35 @@ onBeforeUnmount(() => {
         :target="targetMarker"
       />
 
-      <div class="stage__hud">
-        <span class="hud-mode" :class="{ 'is-live': mode === 'live' }">{{ modeText }}</span>
-        <span class="hud-item">X <b>{{ Math.round(axes[0]) }}</b></span>
-        <span class="hud-item">Y <b>{{ Math.round(axes[1]) }}</b></span>
-        <span class="hud-item">Z <b>{{ Math.round(axes[2]) }}</b></span>
-        <span class="hud-item">夹爪 <b>{{ gripText }}</b></span>
-        <span v-if="busy" class="hud-busy">执行中 · {{ busyCmd }}</span>
-      </div>
-
-      <div class="stage__views">
-        <button
-          v-for="view in VIEWS"
-          :key="view.key"
-          type="button"
-          :class="{ 'is-active': sceneView === view.key }"
-          @click="switchView(view.key)"
-        >
-          {{ view.label }}
-        </button>
-      </div>
-
-      <div class="stage__hint">拖拽旋转 · 滚轮缩放</div>
-    </section>
-
-    <aside class="console">
-      <header class="console__head">
-        <div class="console__brand">
-          <span class="console__mark" aria-hidden="true" />
-          <div>
-            <span class="console__eyebrow">Arm Motion Console</span>
-            <h2>夹爪调试台</h2>
-          </div>
-        </div>
-        <div class="console__tools">
+      <div class="stage-top">
+        <div class="stage__views">
           <button
-            class="mode-toggle"
+            v-for="view in VIEWS"
+            :key="view.key"
             type="button"
-            :class="{ 'is-live': mode === 'live' }"
-            @click="switchMode(mode === 'live' ? 'sim' : 'live')"
+            :class="{ 'is-active': sceneView === view.key }"
+            @click="switchView(view.key)"
           >
-            <span class="mode-dot" />{{ modeText }}
+            {{ view.label }}
           </button>
+        </div>
+
+        <div class="stage-mode">
+          <div class="seg">
+            <button type="button" :class="{ 'is-on': mode === 'sim' }" @click="switchMode('sim')">模拟</button>
+            <button type="button" :class="{ 'is-on': mode === 'live' }" @click="switchMode('live')">实机</button>
+          </div>
+          <span class="mode-pill" :class="{ 'is-live': mode === 'live' }">{{ modeText }}</span>
+        </div>
+      </div>
+
+      <span v-if="busy" class="stage-busy">执行中 · {{ busyCmd }}</span>
+
+      <div class="stage-bottom">
+        <div class="scene-status">
+          <span v-for="chip in statusChips" :key="chip.label" class="status-chip" :class="chip.tone">
+            <i />{{ chip.label }}<b>{{ chip.value }}</b>
+          </span>
           <button
             class="icon-button"
             type="button"
@@ -746,28 +848,31 @@ onBeforeUnmount(() => {
             :disabled="loadingAxis || loadingInit"
             @click="refreshAll"
           >
-            <AppIcon name="refresh" :size="13" :class="{ spin: loadingAxis || loadingInit }" />
+            <AppIcon name="refresh" :size="14" :class="{ spin: loadingAxis || loadingInit }" />
           </button>
         </div>
-      </header>
 
-      <div class="console__status">
-        <span v-for="chip in statusChips" :key="chip.label" class="status-chip" :class="chip.tone">
-          <i />{{ chip.label }}<b>{{ chip.value }}</b>
-        </span>
+        <div class="chips">
+          <span v-for="chip in componentChips" :key="chip.label" class="chip" :class="{ 'is-on': chip.on }">
+            {{ chip.label }}
+          </span>
+        </div>
       </div>
+    </section>
 
-      <nav class="console__tabs">
-        <button
-          v-for="item in TABS"
-          :key="item.key"
-          type="button"
-          :class="{ 'is-active': tab === item.key }"
-          @click="tab = item.key"
-        >
-          {{ item.label }}
-        </button>
-      </nav>
+    <aside class="console">
+        <section class="card debug-card">
+          <nav class="console__tabs">
+            <button
+              v-for="item in TABS"
+              :key="item.key"
+              type="button"
+              :class="{ 'is-active': tab === item.key }"
+              @click="tab = item.key"
+            >
+              {{ item.label }}
+            </button>
+          </nav>
 
       <div class="console__body">
         <div v-show="tab === 'step'" class="pane">
@@ -867,109 +972,189 @@ onBeforeUnmount(() => {
           </button>
           <p class="micro-note">
             键盘：←→ X 轴，↑↓ Y 轴，PageUp / PageDown Z 轴，松开即停。<br />
-            典型示教：点动到位 → 切到「初始坐标」点「取当前」→「写入」。
+            典型示教：点动到位 → 切到「坐标调整」点「取当前」→「写入」。
           </p>
         </div>
 
-        <div v-show="tab === 'init'" class="pane">
-          <div class="pane-tools">
-            <button class="tiny-button" type="button" :disabled="loadingInit" @click="loadInitial(true)">
-              <AppIcon name="refresh" :size="12" :class="{ spin: loadingInit }" />读取初始坐标
-            </button>
-            <span class="micro-note">点名称可在 3D 中高亮该点位，圆环位置 = 当前写入的坐标</span>
+        <div v-show="tab === 'feature'" class="pane">
+          <div class="hint-strip">
+            <b>stepDebug</b>
+            <span>逐个机构验证功能：显示当前状态与实时读数；虚线按钮表示仿真模式下前提条件不满足。</span>
           </div>
 
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>名称</th>
-                <th class="col-value">实时坐标</th>
-                <th class="col-default">默认</th>
-                <th class="col-actions" />
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="(coord, index) in coords"
-                :key="`${coord.id}-${index}`"
-                :class="{ 'is-selected': selectedGroup === groupOf(coord.name) }"
-              >
-                <td class="coord-name" @click="toggleGroup(groupOf(coord.name))">
-                  <b>{{ coord.name }}</b>
-                  <small>ID {{ coord.id }}</small>
-                </td>
-                <td>
-                  <input
-                    v-model="drafts[coord.id]"
-                    :class="{ 'is-dirty': (drafts[coord.id] ?? '') !== coord.realPosition }"
-                    inputmode="numeric"
-                  />
-                </td>
-                <td class="coord-default">{{ coord.defaultPosition }}</td>
-                <td class="coord-actions">
-                  <button v-if="axisIndexForName(coord.name) >= 0" type="button" title="取该轴当前坐标" @click="useCurrent(coord)">
-                    取当前
-                  </button>
-                  <button type="button" @click="writeCoord(coord)">写入</button>
-                  <button type="button" title="恢复默认" @click="resetDraft(coord)">↺</button>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        <div v-show="tab === 'axis'" class="pane">
-          <div class="pane-tools">
-            <button class="tiny-button" type="button" :disabled="loadingAxis" @click="readAxis(true)">
-              <AppIcon name="refresh" :size="12" :class="{ spin: loadingAxis }" />批量获取坐标
-            </button>
-            <button class="tiny-button" type="button" @click="recordBaseline">记录作业前基准</button>
-            <label class="auto-poll"><input v-model="autoPoll" type="checkbox" />自动轮询</label>
-          </div>
-
-          <table class="data-table axis-table">
-            <thead>
-              <tr>
-                <th>轴</th>
-                <th>名称</th>
-                <th>坐标</th>
-                <th>Δ基准</th>
-                <th class="col-travel">行程</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="meta in ARM_AXIS_META" :key="meta.num">
-                <td>{{ meta.num }}</td>
-                <td>{{ meta.name }}</td>
-                <td><b>{{ Math.round(axes[meta.num]) }}</b></td>
-                <td :class="{ 'is-delta': deltaOf(meta.num) }">{{ deltaText(meta.num) }}</td>
-                <td>
-                  <span class="bar"><i :style="{ width: `${axisPercent(meta.num)}%` }" /></span>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-
-          <h3 class="mini-title">作业后元器件状态</h3>
-          <div class="chips">
+          <div class="chips feature-status">
             <span v-for="chip in componentChips" :key="chip.label" class="chip" :class="{ 'is-on': chip.on }">
               {{ chip.label }}
             </span>
           </div>
+
+          <section v-for="card in featureCards" :key="card.key" class="feature-card">
+            <header class="feature-card__hd">
+              <div class="feature-card__title">
+                <b>{{ card.title }}</b>
+                <small>{{ card.desc }}</small>
+              </div>
+              <span class="feature-state" :class="{ 'is-on': card.on }">{{ card.state }}</span>
+            </header>
+
+            <div class="feature-metrics">
+              <span v-for="metric in card.metrics" :key="metric.label">
+                {{ metric.label }}<b>{{ metric.value }}</b>
+              </span>
+            </div>
+
+            <div class="feature-actions">
+              <button
+                v-for="item in card.commands"
+                :key="item.cmd"
+                type="button"
+                class="feature-btn"
+                :class="{ 'is-busy': busyCmd === item.cmd, 'is-blocked': simBlocked(item.cmd) }"
+                :disabled="busy"
+                :title="simBlocked(item.cmd) || item.tip"
+                @click="requestCommand(item)"
+              >
+                <span>{{ item.label }}</span>
+                <small>{{ item.cmd }}</small>
+              </button>
+            </div>
+          </section>
+
+          <p class="micro-note">与「单步调试」下发同一套指令，这里按机构聚合，便于逐个功能验收。</p>
+        </div>
+
+        <div v-show="tab === 'coord'" class="pane">
+          <div class="coord-head">
+            <div class="seg seg--sm">
+              <button type="button" :class="{ 'is-on': coordTab === 'axes' }" @click="coordTab = 'axes'">
+                实时轴坐标
+              </button>
+              <button type="button" :class="{ 'is-on': coordTab === 'init' }" @click="coordTab = 'init'">
+                坐标调整
+              </button>
+            </div>
+            <span class="micro-note">{{ lastAxisTime ? `更新于 ${lastAxisTime}` : '尚未读取轴坐标' }}</span>
+          </div>
+
+          <div v-show="coordTab === 'axes'">
+            <div class="pane-tools">
+              <button class="tiny-button" type="button" :disabled="loadingAxis" @click="readAxis(true)">
+                <AppIcon name="refresh" :size="12" :class="{ spin: loadingAxis }" />批量获取坐标
+              </button>
+              <button class="tiny-button" type="button" @click="recordBaseline">记录基准</button>
+              <button v-if="baseline" class="tiny-button" type="button" @click="clearBaseline">清除基准</button>
+              <label
+                class="auto-poll"
+                :title="mode === 'live' ? '每 700ms 同步轴坐标接口' : '切到实机模式才会实时同步'"
+              >
+                <input v-model="autoPoll" type="checkbox" :disabled="mode === 'sim'" />自动轮询
+              </label>
+            </div>
+
+            <div class="axis-grid">
+              <div v-for="meta in ARM_AXIS_META" :key="meta.num" class="axis-card">
+                <span class="axis-card__n">轴 {{ meta.num }}</span>
+                <b class="axis-card__name">{{ meta.name }}</b>
+                <strong class="axis-card__value">{{ Math.round(axes[meta.num]) }}</strong>
+                <span class="axis-card__row">
+                  <i>Δ {{ axisDeltaText(meta.num) }}</i>
+                  <em>{{ axisPercent(meta.num) }}%</em>
+                </span>
+                <span class="axis-card__bar"><i :style="{ width: `${axisPercent(meta.num)}%` }" /></span>
+              </div>
+            </div>
+            <p class="hint">Δ 为相对「记录基准」的变化量；行程条按各轴量程计算。</p>
+          </div>
+
+          <div v-show="coordTab === 'init'">
+            <div class="pane-tools">
+              <button class="tiny-button" type="button" :disabled="loadingInit" @click="loadInitial(true)">
+                <AppIcon name="refresh" :size="12" :class="{ spin: loadingInit }" />读取初始坐标
+              </button>
+              <label class="coord-search">
+                <AppIcon name="search" :size="13" />
+                <input v-model="coordQuery" type="text" placeholder="搜索名称 / ID" />
+              </label>
+            </div>
+
+            <div class="coord-table-wrap">
+              <table class="data-table coord-table">
+                <thead>
+                  <tr>
+                    <th>名称</th>
+                    <th class="col-live">实时</th>
+                    <th class="col-write">写入</th>
+                    <th class="col-default">默认</th>
+                    <th class="col-actions" />
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr
+                    v-for="(coord, index) in filteredCoords"
+                    :key="`${coord.id}-${index}`"
+                    :class="{ 'is-selected': selectedGroup === groupOf(coord.name) }"
+                  >
+                    <td class="coord-name" @click="toggleGroup(groupOf(coord.name))">
+                      <b>{{ coord.name }}</b>
+                      <small>ID {{ coord.id }}</small>
+                    </td>
+                    <td class="coord-live">
+                      <b>{{ liveText(coord) }}</b>
+                      <i v-if="liveDelta(coord)">{{ liveDelta(coord) }}</i>
+                    </td>
+                    <td>
+                      <input
+                        v-model="drafts[coord.id]"
+                        :class="{ 'is-dirty': (drafts[coord.id] ?? '') !== coord.realPosition }"
+                        inputmode="numeric"
+                      />
+                    </td>
+                    <td
+                      class="coord-default"
+                      :class="{ 'is-diff': coord.realPosition !== coord.defaultPosition }"
+                    >
+                      {{ coord.defaultPosition }}
+                    </td>
+                    <td class="coord-actions">
+                      <button
+                        v-if="axisIndexForName(coord.name) >= 0"
+                        type="button"
+                        title="把该轴当前坐标填入写入值"
+                        @click="useCurrent(coord)"
+                      >
+                        取当前
+                      </button>
+                      <button type="button" @click="writeCoord(coord)">写入</button>
+                      <button type="button" title="恢复默认" @click="resetDraft(coord)">↺</button>
+                    </td>
+                  </tr>
+                  <tr v-if="!filteredCoords.length">
+                    <td colspan="5" class="coord-empty">没有匹配的坐标点位</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <p class="micro-note">
+              实时列直接取轴坐标接口（实机模式轮询刷新），写入列才是保存到该点位的初始坐标；点名称可在 3D 中高亮对应点位。
+            </p>
+          </div>
         </div>
       </div>
+        </section>
 
-      <Transition name="log-slide">
-        <section v-show="!logCollapsed" id="debug-operation-log" class="console__log">
+        <section class="card log-card">
           <div class="log-head">
-            <span>操作日志</span>
+            <span>请求日志</span>
             <span class="log-head__tools">
               <span class="log-head__count">{{ logs.length }}</span>
+              <button class="log-clear" type="button" @click="clearLogs">清空</button>
               <button
                 class="log-toggle"
                 type="button"
-                title="收起操作日志"
-                :aria-label="`收起操作日志（${logs.length} 条）`"
+                :class="{ 'is-collapsed': logCollapsed }"
+                title="展开 / 收起日志"
+                :aria-label="`${logCollapsed ? '展开' : '收起'}日志（${logs.length} 条）`"
                 aria-controls="debug-operation-log"
                 :aria-expanded="!logCollapsed"
                 @click="toggleLog"
@@ -978,35 +1163,19 @@ onBeforeUnmount(() => {
               </button>
             </span>
           </div>
-          <div class="log-list">
-            <p v-if="!logs.length" class="log-empty">暂无操作记录</p>
-            <div v-for="log in logs" :key="log.id" class="log-row" :class="`log-row--${log.type}`">
-              <time>{{ log.time }}</time>
-              <div>
-                <b>{{ log.title }}</b>
-                <small v-if="log.detail">{{ log.detail }}</small>
+          <Transition name="log-slide">
+            <div v-show="!logCollapsed" id="debug-operation-log" class="log-list">
+              <p v-if="!logs.length" class="log-empty">暂无操作记录</p>
+              <div v-for="log in logs" :key="log.id" class="log-row" :class="`log-row--${log.type}`">
+                <time>{{ log.time }}</time>
+                <div>
+                  <b>{{ log.title }}</b>
+                  <small v-if="log.detail">{{ log.detail }}</small>
+                </div>
               </div>
             </div>
-          </div>
+          </Transition>
         </section>
-      </Transition>
-
-      <Transition name="log-tab">
-        <button
-          v-if="logCollapsed"
-          class="log-peek"
-          type="button"
-          title="展开操作日志"
-          :aria-label="`展开操作日志（${logs.length} 条）`"
-          aria-controls="debug-operation-log"
-          :aria-expanded="!logCollapsed"
-          @click="toggleLog"
-        >
-          <AppIcon name="terminal" :size="14" />
-          <span>操作日志</span>
-          <b>{{ logs.length }}</b>
-        </button>
-      </Transition>
     </aside>
 
     <AppConfirm
@@ -1025,226 +1194,274 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .arm-console {
-  --ink: #d7e4ef;
-  --ink-2: #8ba0b5;
-  --ink-3: #617687;
-  --line: rgba(111, 197, 255, 0.14);
-  --line-2: rgba(111, 197, 255, 0.26);
-  --accent: #53e6cb;
-  --accent-2: #6fc5ff;
-  --warn: #ffc857;
-  --danger: #ff6179;
-  --ok: #63f5a4;
+  --ink: var(--text);
+  --ink-2: var(--text-2);
+  --ink-3: var(--text-3);
+  --line: var(--border);
+  --line-2: var(--border-strong);
+  --accent: var(--primary);
+  --accent-2: #52a0ff;
+  --warn: var(--warning);
+  --danger: var(--danger);
+  --ok: var(--success);
   --mono: 'JetBrains Mono', 'SF Mono', Consolas, ui-monospace, monospace;
   --font-xs: 12px;
   --font-sm: 13px;
   --font-md: 14px;
   --font-lg: 15px;
   --font-title: 20px;
+  --glass: rgba(255, 255, 255, 0.84);
 
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 520px;
+  grid-template-columns: minmax(0, 1fr) 560px;
   height: 100%;
   min-height: 0;
   overflow: hidden;
-  border: 0;
-  border-radius: 0;
-  background: #0a1118;
+  background:
+    radial-gradient(900px 620px at 92% -10%, rgba(146, 197, 255, 0.45), transparent 70%),
+    linear-gradient(160deg, #e6f0ff, #f6faff 50%, #dfeeff);
   color: var(--ink);
-  box-shadow: none;
 }
 
-/* ---------------- 3D 舞台 ---------------- */
-.stage {
+/* 分段控件：模拟 / 实机、实时轴坐标 / 坐标调整 */
+.seg {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--surface-3);
+}
+
+.seg button {
+  padding: 5px 14px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-3);
+  font-size: var(--font-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: 0.16s ease;
+}
+
+.seg button:hover {
+  color: var(--ink);
+}
+
+.seg button.is-on {
+  background: #fff;
+  color: var(--primary);
+  box-shadow: 0 2px 6px rgba(42, 107, 255, 0.16);
+}
+
+.seg--sm button {
+  padding: 5px 12px;
+  font-size: var(--font-xs);
+}
+
+.mode-pill {
+  padding: 3px 11px;
+  border-radius: 999px;
+  background: var(--success-weak);
+  color: var(--success);
+  font-size: var(--font-xs);
+  font-weight: 700;
+}
+
+.mode-pill.is-live {
+  background: var(--warning-weak);
+  color: var(--warning);
+}
+
+.card {
+  padding: 16px 18px;
+  margin-bottom: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.82);
+  box-shadow: 0 10px 30px rgba(31, 107, 255, 0.09);
+  backdrop-filter: blur(12px);
+}
+
+.hint {
+  margin: 10px 0 0;
+  color: var(--ink-3);
+  font-size: var(--font-xs);
+  line-height: 1.6;
+}
+
+/* ---------------- 3D 舞台（铺满左栏） ---------------- */
+.stage-wrap {
   position: relative;
   min-width: 0;
-  background: radial-gradient(circle at 56% 28%, rgba(48, 128, 137, 0.18), transparent 46%), #071014;
+  height: 100%;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 50% 20%, rgba(255, 255, 255, 0.96) 0%, rgba(255, 255, 255, 0) 52%),
+    radial-gradient(circle at 50% 48%, #f5faff 0%, #e7f2ff 48%, #d9eafd 100%);
 }
 
-.stage::after {
+.stage-wrap::after {
   content: '';
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: linear-gradient(180deg, rgba(0, 0, 0, 0.18), transparent 26%, transparent 74%, rgba(0, 0, 0, 0.34));
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.32),
+    rgba(255, 255, 255, 0) 24%,
+    rgba(255, 255, 255, 0) 68%,
+    rgba(150, 190, 240, 0.22)
+  );
 }
 
-.stage__hud {
+.stage-top {
   position: absolute;
-  top: 18px;
-  left: 18px;
-  z-index: 3;
+  top: 16px;
+  left: 16px;
+  right: 16px;
+  z-index: 4;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  pointer-events: none;
+}
+
+.stage-top > * {
+  pointer-events: auto;
+}
+
+.stage-mode {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 12px;
-  max-width: calc(100% - 230px);
-  padding: 9px 15px;
-  border: 1px solid rgba(111, 197, 255, 0.16);
+  gap: 8px;
+  padding: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.9);
   border-radius: 12px;
-  background: rgba(8, 20, 26, 0.78);
+  background: rgba(255, 255, 255, 0.72);
+  box-shadow: 0 8px 22px rgba(30, 80, 170, 0.1);
   backdrop-filter: blur(12px);
-  font-size: var(--font-md);
 }
 
-.hud-mode {
-  color: #b9fff4;
-  font-weight: 600;
+.stage-mode .seg {
+  background: transparent;
 }
 
-.hud-mode.is-live {
-  color: #ffe0a1;
-}
-
-.hud-item {
-  color: var(--ink-3);
-  font-family: var(--mono);
-  font-size: var(--font-xs);
-  white-space: nowrap;
-}
-
-.hud-item b {
-  color: var(--ink);
-  font-weight: 500;
-}
-
-.hud-busy {
-  padding: 3px 10px;
+.stage-busy {
+  position: absolute;
+  top: 74px;
+  left: 16px;
+  z-index: 4;
+  padding: 5px 12px;
   border-radius: 999px;
-  background: rgba(255, 200, 87, 0.14);
-  color: var(--warn);
+  background: rgba(255, 246, 230, 0.9);
+  color: var(--warning);
   font-size: var(--font-xs);
+  font-weight: 700;
+  box-shadow: 0 6px 16px rgba(30, 80, 170, 0.1);
+  backdrop-filter: blur(8px);
+}
+
+.stage-bottom {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 16px;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.stage-bottom > * {
+  pointer-events: auto;
+}
+
+/* 悬浮在 3D 上的状态胶囊：半透明白底，不遮挡画面 */
+.stage-bottom .status-chip,
+.stage-bottom .chip {
+  border-color: rgba(255, 255, 255, 0.92);
+  background: rgba(255, 255, 255, 0.78);
+  box-shadow: 0 6px 16px rgba(30, 80, 170, 0.08);
+  backdrop-filter: blur(10px);
+}
+
+.stage-bottom .chip.is-on {
+  border-color: rgba(31, 107, 255, 0.28);
+  background: rgba(233, 243, 255, 0.9);
 }
 
 .stage__views {
-  position: absolute;
-  top: 18px;
-  right: 18px;
-  z-index: 3;
   display: flex;
-  gap: 8px;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.72);
+  box-shadow: 0 8px 22px rgba(30, 80, 170, 0.1);
+  backdrop-filter: blur(12px);
 }
 
 .stage__views button {
-  padding: 7px 13px;
-  border: 1px solid rgba(111, 197, 255, 0.16);
-  border-radius: 10px;
-  background: rgba(8, 20, 26, 0.78);
+  padding: 5px 12px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
   color: var(--ink-2);
-  font-size: var(--font-md);
+  font-size: var(--font-sm);
+  font-weight: 600;
   cursor: pointer;
   transition: 0.16s ease;
 }
 
 .stage__views button:hover {
-  color: var(--accent);
-  border-color: rgba(83, 230, 203, 0.4);
+  color: var(--primary);
+  background: rgba(255, 255, 255, 0.85);
 }
 
 .stage__views button.is-active {
-  color: #08231f;
-  border-color: rgba(83, 230, 203, 0.8);
-  background: var(--accent);
+  color: #fff;
+  background: var(--primary);
+  box-shadow: 0 8px 18px -8px rgba(31, 107, 255, 0.7);
 }
 
-.stage__hint {
-  position: absolute;
-  left: 20px;
-  bottom: 18px;
-  z-index: 3;
-  color: rgba(160, 196, 202, 0.5);
-  font-size: var(--font-xs);
-  letter-spacing: 0.08em;
-  pointer-events: none;
+.scene-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
-/* ---------------- 右侧控制台 ---------------- */
+.scene-status .icon-button {
+  width: 28px;
+  height: 28px;
+  border-color: rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(10px);
+}
+
+/* ---------------- 右栏：调试 + 日志 ---------------- */
 .console {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  border-left: 1px solid rgba(111, 197, 255, 0.12);
-  background: #0d1621;
-}
-
-.console__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 16px 18px 13px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-}
-
-.console__brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-
-.console__mark {
-  width: 36px;
-  height: 36px;
-  flex: 0 0 36px;
-  border: 1px solid rgba(83, 230, 203, 0.36);
-  border-radius: 12px;
-  background: linear-gradient(135deg, rgba(83, 230, 203, 0.16), rgba(10, 40, 45, 0.6));
-  box-shadow: inset 0 0 16px rgba(56, 231, 201, 0.16);
-}
-
-.console__eyebrow {
   display: block;
-  color: var(--accent);
-  opacity: 0.75;
-  font-size: var(--font-xs);
-  font-weight: 700;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  padding: 16px 18px 28px;
+  overflow-y: auto;
+  border-left: 1px solid rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.42);
+  scrollbar-width: thin;
 }
 
-.console__brand h2 {
-  margin: 2px 0 0;
-  font-size: var(--font-title);
-  font-weight: 650;
-  letter-spacing: 0.02em;
+.debug-card {
+  padding: 12px 14px 16px;
 }
 
-.console__tools {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.mode-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  height: 34px;
-  padding: 0 12px;
-  border: 1px solid rgba(83, 230, 203, 0.26);
-  border-radius: 999px;
-  background: rgba(83, 230, 203, 0.08);
-  color: #a4f7e9;
-  font-size: var(--font-sm);
-  white-space: nowrap;
-  cursor: pointer;
-  transition: 0.16s ease;
-}
-
-.mode-toggle.is-live {
-  border-color: rgba(255, 200, 87, 0.36);
-  background: rgba(255, 200, 87, 0.1);
-  color: #ffe0a1;
-}
-
-.mode-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: currentColor;
-  box-shadow: 0 0 8px currentColor;
+.log-card {
+  padding: 12px 16px 14px;
 }
 
 .icon-button {
@@ -1252,16 +1469,18 @@ onBeforeUnmount(() => {
   place-items: center;
   width: 34px;
   height: 34px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--border-strong);
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--surface);
   color: var(--ink-2);
   cursor: pointer;
+  transition: 0.16s ease;
 }
 
 .icon-button:hover:not(:disabled) {
   color: var(--accent);
-  border-color: rgba(83, 230, 203, 0.32);
+  border-color: var(--primary);
+  background: var(--primary-weak);
 }
 
 .icon-button:disabled {
@@ -1269,24 +1488,14 @@ onBeforeUnmount(() => {
   cursor: wait;
 }
 
-.console__status {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 10px 18px;
-  overflow: hidden;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-}
-
 .status-chip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   padding: 4px 10px;
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border);
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.025);
+  background: var(--surface-2);
   color: var(--ink-3);
   font-size: var(--font-xs);
   white-space: nowrap;
@@ -1323,62 +1532,73 @@ onBeforeUnmount(() => {
 .console__tabs {
   display: flex;
   gap: 4px;
-  padding: 10px 12px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  padding: 4px;
+  margin-bottom: 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-3);
 }
 
 .console__tabs button {
   flex: 1;
-  padding: 9px 5px;
-  border: 1px solid transparent;
-  border-radius: 10px;
+  padding: 8px 6px;
+  border: 0;
+  border-radius: 9px;
   background: transparent;
   color: var(--ink-3);
   font-size: var(--font-md);
+  font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
   transition: 0.16s ease;
 }
 
 .console__tabs button:hover {
   color: var(--ink);
-  background: rgba(255, 255, 255, 0.03);
 }
 
 .console__tabs button.is-active {
-  color: #b9fff4;
-  border-color: rgba(83, 230, 203, 0.22);
-  background: rgba(83, 230, 203, 0.09);
+  background: #fff;
+  color: var(--primary);
+  box-shadow: 0 2px 8px rgba(42, 107, 255, 0.16);
 }
 
 .console__body {
-  flex: 1;
   min-height: 0;
-  overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(111, 197, 255, 0.24) transparent;
 }
 
-.console__body::-webkit-scrollbar,
 .log-list::-webkit-scrollbar {
   width: 6px;
 }
 
-.console__body::-webkit-scrollbar-thumb,
 .log-list::-webkit-scrollbar-thumb {
   border-radius: 99px;
-  background: rgba(111, 197, 255, 0.22);
+  background: var(--border-strong);
 }
 
 .pane {
-  padding: 14px 16px 18px;
+  padding: 0;
+}
+
+.pane-tools .micro-note {
+  margin-left: auto;
+}
+
+.coord-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
 }
 
 .hint-strip {
   margin-bottom: 13px;
   padding: 10px 12px;
-  border: 1px solid rgba(109, 208, 216, 0.12);
+  border: 1px solid rgba(31, 107, 255, 0.13);
   border-radius: 11px;
-  background: rgba(24, 65, 73, 0.2);
+  background: var(--primary-weak);
   color: var(--ink-2);
   font-size: var(--font-sm);
   line-height: 1.55;
@@ -1389,6 +1609,7 @@ onBeforeUnmount(() => {
   color: var(--accent);
   font-family: var(--mono);
   font-size: var(--font-sm);
+  font-weight: 700;
 }
 
 /* ---- 单步 ---- */
@@ -1404,9 +1625,9 @@ onBeforeUnmount(() => {
 }
 
 .group-head span {
-  color: #d8edf0;
+  color: var(--ink);
   font-size: var(--font-md);
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .group-head small {
@@ -1426,10 +1647,10 @@ onBeforeUnmount(() => {
   gap: 10px;
   min-height: 62px;
   padding: 9px 10px;
-  border: 1px solid rgba(255, 255, 255, 0.065);
+  border: 1px solid var(--border);
   border-radius: 12px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.025), transparent), rgba(0, 0, 0, 0.14);
-  color: #d7e8ec;
+  background: var(--surface);
+  color: var(--ink);
   text-align: left;
   cursor: pointer;
   transition: 0.16s ease;
@@ -1437,23 +1658,24 @@ onBeforeUnmount(() => {
 
 .step-btn:hover:not(:disabled) {
   transform: translateY(-1px);
-  border-color: rgba(83, 230, 203, 0.32);
-  background: linear-gradient(180deg, rgba(83, 230, 203, 0.08), transparent), rgba(0, 0, 0, 0.16);
+  border-color: rgba(31, 107, 255, 0.32);
+  background: var(--surface-2);
+  box-shadow: 0 8px 18px -14px rgba(31, 107, 255, 0.7);
 }
 
 .step-btn:disabled {
-  opacity: 0.5;
+  opacity: 0.55;
   cursor: wait;
 }
 
 .step-btn.is-blocked {
   border-style: dashed;
-  opacity: 0.58;
+  opacity: 0.62;
 }
 
 .step-btn.is-busy {
-  border-color: rgba(83, 230, 203, 0.9);
-  background: linear-gradient(180deg, rgba(83, 230, 203, 0.22), rgba(83, 230, 203, 0.06));
+  border-color: var(--primary);
+  background: var(--primary-weak);
   opacity: 1;
 }
 
@@ -1463,9 +1685,9 @@ onBeforeUnmount(() => {
   width: 32px;
   height: 32px;
   flex: 0 0 32px;
-  border: 1px solid rgba(83, 230, 203, 0.18);
+  border: 1px solid rgba(31, 107, 255, 0.16);
   border-radius: 10px;
-  background: rgba(83, 230, 203, 0.07);
+  background: var(--primary-weak);
   color: var(--accent);
   font-family: var(--mono);
   font-size: var(--font-xs);
@@ -1487,7 +1709,7 @@ onBeforeUnmount(() => {
 
 .step-copy b {
   font-size: var(--font-md);
-  font-weight: 560;
+  font-weight: 600;
 }
 
 .step-copy small {
@@ -1523,10 +1745,10 @@ onBeforeUnmount(() => {
 .jog-toolbar select {
   height: 32px;
   padding: 0 8px;
-  border: 1px solid rgba(111, 197, 255, 0.18);
+  border: 1px solid var(--border-strong);
   border-radius: 8px;
   outline: 0;
-  background: #0b1420;
+  background: var(--surface);
   color: var(--ink);
   font-size: var(--font-sm);
 }
@@ -1553,9 +1775,9 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 7px;
   padding: 6px 8px;
-  border: 1px solid rgba(255, 255, 255, 0.055);
+  border: 1px solid var(--border);
   border-radius: 10px;
-  background: rgba(0, 0, 0, 0.14);
+  background: var(--surface-2);
 }
 
 .jog-index {
@@ -1563,12 +1785,13 @@ onBeforeUnmount(() => {
   place-items: center;
   width: 24px;
   height: 24px;
-  border: 1px solid rgba(111, 197, 255, 0.17);
+  border: 1px solid rgba(31, 107, 255, 0.16);
   border-radius: 7px;
-  background: rgba(111, 197, 255, 0.07);
-  color: #9dd8ff;
+  background: var(--surface);
+  color: var(--primary);
   font-family: var(--mono);
   font-size: var(--font-xs);
+  font-weight: 600;
 }
 
 .jog-name {
@@ -1578,9 +1801,9 @@ onBeforeUnmount(() => {
 .jog-name b {
   display: block;
   overflow: hidden;
-  color: #d6e9ec;
+  color: var(--ink);
   font-size: var(--font-sm);
-  font-weight: 560;
+  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1598,11 +1821,12 @@ onBeforeUnmount(() => {
 .jog-btn {
   height: 36px;
   padding: 0 5px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--border-strong);
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.03);
-  color: #9db5bb;
+  background: var(--surface);
+  color: var(--ink-2);
   font-size: var(--font-xs);
+  font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
   touch-action: none;
@@ -1611,28 +1835,28 @@ onBeforeUnmount(() => {
 }
 
 .jog-btn:hover:not(:disabled) {
-  color: #d6f9f2;
-  border-color: rgba(83, 230, 203, 0.3);
-  background: rgba(83, 230, 203, 0.06);
+  color: var(--primary);
+  border-color: var(--primary);
+  background: var(--primary-weak);
 }
 
 .jog-btn:disabled {
-  opacity: 0.35;
+  opacity: 0.4;
   cursor: wait;
 }
 
 .jog-btn.is-pressed {
-  color: #08231f;
-  border-color: rgba(83, 230, 203, 0.9);
-  background: var(--accent);
-  box-shadow: 0 0 18px rgba(83, 230, 203, 0.3);
+  color: #fff;
+  border-color: var(--primary);
+  background: var(--primary);
+  box-shadow: 0 8px 18px -10px rgba(31, 107, 255, 0.8);
 }
 
 .jog-value {
-  color: var(--warn);
+  color: var(--primary);
   font-family: var(--mono);
   font-size: var(--font-sm);
-  font-weight: 500;
+  font-weight: 700;
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
@@ -1642,30 +1866,32 @@ onBeforeUnmount(() => {
   height: 40px;
   margin-top: 12px;
   padding: 0 14px;
-  border: 1px solid rgba(255, 97, 121, 0.38);
+  border: 1px solid rgba(238, 77, 92, 0.28);
   border-radius: 10px;
-  background: rgba(255, 97, 121, 0.1);
-  color: #ffb7c2;
+  background: var(--danger-weak);
+  color: var(--danger);
   font-size: var(--font-md);
+  font-weight: 700;
   cursor: pointer;
   transition: 0.16s ease;
 }
 
 .stop-button:hover:not(:disabled) {
-  background: rgba(255, 97, 121, 0.18);
+  border-color: rgba(238, 77, 92, 0.45);
+  background: color-mix(in srgb, var(--danger) 12%, var(--surface));
 }
 
 .stop-button:disabled {
-  opacity: 0.32;
+  opacity: 0.4;
   cursor: not-allowed;
 }
 
 .stop-button span {
   float: right;
   padding: 1px 6px;
-  border: 1px solid rgba(255, 183, 194, 0.24);
+  border: 1px solid rgba(238, 77, 92, 0.24);
   border-radius: 6px;
-  color: rgba(255, 183, 194, 0.6);
+  color: rgba(238, 77, 92, 0.72);
   font-family: var(--mono);
   font-size: var(--font-xs);
 }
@@ -1674,6 +1900,7 @@ onBeforeUnmount(() => {
 .pane-tools {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 9px;
   margin-bottom: 11px;
 }
@@ -1684,17 +1911,18 @@ onBeforeUnmount(() => {
   gap: 5px;
   height: 32px;
   padding: 0 11px;
-  border: 1px solid rgba(111, 197, 255, 0.22);
+  border: 1px solid rgba(31, 107, 255, 0.24);
   border-radius: 8px;
-  background: rgba(111, 197, 255, 0.07);
-  color: #a8d8ff;
+  background: var(--primary-weak);
+  color: var(--primary);
   font-size: var(--font-sm);
+  font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
 }
 
 .tiny-button:hover:not(:disabled) {
-  border-color: rgba(111, 197, 255, 0.45);
+  border-color: var(--primary);
 }
 
 .tiny-button:disabled {
@@ -1726,13 +1954,13 @@ onBeforeUnmount(() => {
 .data-table th,
 .data-table td {
   padding: 7px 6px;
-  border-bottom: 1px solid rgba(111, 197, 255, 0.1);
+  border-bottom: 1px solid var(--border);
   text-align: left;
 }
 
 .data-table th {
   color: var(--ink-3);
-  font-weight: 500;
+  font-weight: 600;
   white-space: nowrap;
 }
 
@@ -1741,25 +1969,45 @@ onBeforeUnmount(() => {
 }
 
 .data-table td b {
-  color: #d9fbf5;
+  color: var(--ink);
   font-family: var(--mono);
-  font-weight: 500;
+  font-weight: 600;
 }
 
-.data-table .col-value {
-  width: 78px;
+.data-table .col-live {
+  width: 64px;
+}
+
+.data-table .col-write {
+  width: 76px;
 }
 
 .data-table .col-default {
-  width: 56px;
+  width: 52px;
 }
 
 .data-table .col-actions {
-  width: 122px;
+  width: 126px;
 }
 
-.data-table .col-travel {
-  width: 78px;
+.coord-live {
+  white-space: nowrap;
+}
+
+.coord-live b {
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: var(--font-sm);
+  font-weight: 700;
+}
+
+.coord-live i {
+  margin-left: 4px;
+  color: var(--warn);
+  font-family: var(--mono);
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 600;
 }
 
 .coord-name {
@@ -1772,12 +2020,12 @@ onBeforeUnmount(() => {
   display: block;
   color: var(--ink-2);
   font-size: var(--font-sm);
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .coord-name small {
   display: block;
-  color: var(--ink-3);
+  color: var(--text-4);
   font-family: var(--mono);
   font-size: var(--font-xs);
 }
@@ -1787,7 +2035,7 @@ onBeforeUnmount(() => {
 }
 
 .data-table tr.is-selected td {
-  background: rgba(255, 200, 87, 0.08);
+  background: rgba(245, 158, 11, 0.08);
 }
 
 .data-table tr.is-selected .coord-name {
@@ -1799,27 +2047,33 @@ onBeforeUnmount(() => {
   min-width: 0;
   height: 30px;
   padding: 0 7px;
-  border: 1px solid rgba(111, 197, 255, 0.16);
+  border: 1px solid var(--border-strong);
   border-radius: 6px;
   outline: 0;
-  background: #0a1420;
+  background: var(--surface);
   color: var(--ink);
   font-family: var(--mono);
   font-size: var(--font-sm);
 }
 
 .data-table input:focus {
-  border-color: rgba(83, 230, 203, 0.6);
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(31, 107, 255, 0.12);
 }
 
 .data-table input.is-dirty {
-  border-color: rgba(255, 200, 87, 0.75);
-  color: #ffe3a6;
+  border-color: rgba(212, 136, 13, 0.6);
+  color: var(--warn);
 }
 
 .coord-default {
   color: var(--ink-3);
   font-family: var(--mono);
+}
+
+.coord-default.is-diff {
+  color: var(--warn);
+  font-weight: 700;
 }
 
 .coord-actions {
@@ -1832,9 +2086,9 @@ onBeforeUnmount(() => {
   height: 28px;
   margin-left: 3px;
   padding: 0 6px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--border-strong);
   border-radius: 6px;
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--surface);
   color: var(--ink-2);
   font-size: var(--font-xs);
   cursor: pointer;
@@ -1842,39 +2096,266 @@ onBeforeUnmount(() => {
 
 .coord-actions button:hover {
   color: var(--accent);
-  border-color: rgba(83, 230, 203, 0.36);
+  border-color: var(--primary);
+  background: var(--primary-weak);
 }
 
-.axis-table td:nth-child(3) b {
-  font-size: var(--font-md);
+/* ---- 坐标卡：实时轴坐标 ---- */
+.axis-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+  gap: 8px;
 }
 
-.axis-table .is-delta {
-  color: var(--warn);
+.axis-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 9px 11px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #fff;
+}
+
+.axis-card__n {
+  color: var(--text-4);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+
+.axis-card__name {
+  overflow: hidden;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.axis-card__value {
+  color: var(--primary);
   font-family: var(--mono);
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
 }
 
-.bar {
+.axis-card__row {
+  display: flex;
+  justify-content: space-between;
+  color: var(--text-4);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.axis-card__row i {
+  color: var(--ink-3);
+  font-style: normal;
+}
+
+.axis-card__row em {
+  font-style: normal;
+}
+
+.axis-card__bar {
   display: block;
   height: 5px;
+  margin-top: 4px;
   overflow: hidden;
-  border-radius: 3px;
-  background: #0a1420;
+  border-radius: 99px;
+  background: var(--surface-3);
 }
 
-.bar i {
+.axis-card__bar i {
   display: block;
   height: 100%;
-  border-radius: 3px;
-  background: linear-gradient(90deg, #2b6f7d, var(--accent));
+  border-radius: 99px;
+  background: linear-gradient(90deg, #52a0ff, var(--primary));
+  transition: width 0.3s ease;
 }
 
-.mini-title {
-  margin: 15px 0 8px;
+/* ---- 坐标卡：坐标调整 ---- */
+.coord-search {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 9px;
+  background: var(--surface);
   color: var(--ink-3);
+}
+
+.coord-search input {
+  width: 150px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: var(--font-sm);
+}
+
+.coord-search input::placeholder {
+  color: var(--text-4);
+}
+
+.coord-table-wrap {
+  max-height: 420px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.coord-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface-2);
+}
+
+.coord-table td {
+  background: var(--surface);
+}
+
+.coord-empty {
+  padding: 18px 0;
+  color: var(--ink-3);
+  text-align: center;
+}
+
+/* ---- 功能调试 ---- */
+.feature-status {
+  margin-bottom: 12px;
+}
+
+.feature-card {
+  padding: 12px 14px;
+  margin-bottom: 10px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface-2);
+}
+
+.feature-card__hd {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.feature-card__title b {
+  display: block;
+  color: var(--ink);
+  font-size: var(--font-md);
+  font-weight: 700;
+}
+
+.feature-card__title small {
+  display: block;
+  margin-top: 3px;
+  color: var(--ink-3);
+  font-size: var(--font-xs);
+}
+
+.feature-state {
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--ink-3);
+  font-size: var(--font-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.feature-state.is-on {
+  border-color: rgba(31, 107, 255, 0.26);
+  background: var(--primary-weak);
+  color: var(--primary);
+}
+
+.feature-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0;
+}
+
+.feature-metrics span {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 3px 9px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--ink-3);
+  font-size: var(--font-xs);
+}
+
+.feature-metrics b {
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: var(--font-sm);
+  font-weight: 700;
+}
+
+.feature-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.feature-btn {
+  display: flex;
+  flex: 1;
+  min-width: 132px;
+  flex-direction: column;
+  gap: 2px;
+  padding: 7px 11px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition: 0.16s ease;
+}
+
+.feature-btn span {
   font-size: var(--font-sm);
   font-weight: 600;
-  letter-spacing: 0.04em;
+}
+
+.feature-btn small {
+  color: var(--ink-3);
+  font-family: var(--mono);
+  font-size: 10.5px;
+}
+
+.feature-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: rgba(31, 107, 255, 0.34);
+  background: var(--surface-2);
+}
+
+.feature-btn:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+.feature-btn.is-blocked {
+  border-style: dashed;
+  opacity: 0.62;
+}
+
+.feature-btn.is-busy {
+  border-color: var(--primary);
+  background: var(--primary-weak);
+  opacity: 1;
 }
 
 .chips {
@@ -1885,36 +2366,29 @@ onBeforeUnmount(() => {
 
 .chip {
   padding: 4px 10px;
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border);
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.025);
+  background: var(--surface-2);
   color: var(--ink-3);
   font-size: var(--font-xs);
 }
 
 .chip.is-on {
-  border-color: rgba(83, 230, 203, 0.28);
-  background: rgba(83, 230, 203, 0.09);
-  color: #9df3e3;
+  border-color: rgba(31, 107, 255, 0.26);
+  background: var(--primary-weak);
+  color: var(--primary);
+  font-weight: 600;
 }
 
-/* ---- 日志 ---- */
-.console__log {
-  flex: 0 0 auto;
-  position: relative;
-  max-height: 132px;
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
-  background: #0a1219;
-}
-
+/* ---- 请求日志 ---- */
 .log-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 5px 12px 5px 16px;
-  color: var(--ink-3);
-  font-size: var(--font-xs);
-  letter-spacing: 0.06em;
+  padding: 0 0 10px;
+  color: var(--ink);
+  font-size: var(--font-sm);
+  font-weight: 700;
 }
 
 .log-head__tools {
@@ -1925,7 +2399,28 @@ onBeforeUnmount(() => {
 
 .log-head__count {
   min-width: 20px;
+  color: var(--ink-3);
+  font-family: var(--mono);
+  font-size: var(--font-xs);
   text-align: center;
+}
+
+.log-clear {
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: var(--font-xs);
+  cursor: pointer;
+  transition: 0.16s ease;
+}
+
+.log-clear:hover {
+  color: var(--primary);
+  border-color: var(--primary);
+  background: var(--primary-weak);
 }
 
 .log-toggle {
@@ -1933,9 +2428,9 @@ onBeforeUnmount(() => {
   place-items: center;
   width: 24px;
   height: 24px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--border-strong);
   border-radius: 7px;
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--surface);
   color: var(--ink-2);
   cursor: pointer;
   transition: 0.16s ease;
@@ -1943,58 +2438,17 @@ onBeforeUnmount(() => {
 
 .log-toggle:hover {
   color: var(--accent);
-  border-color: rgba(83, 230, 203, 0.35);
-  background: rgba(83, 230, 203, 0.08);
+  border-color: var(--primary);
+  background: var(--primary-weak);
 }
 
-.log-peek {
-  position: absolute;
-  right: 0;
-  bottom: 16px;
-  z-index: 5;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 10px 10px 10px 12px;
-  border: 1px solid rgba(83, 230, 203, 0.24);
-  border-right: 0;
-  border-radius: 10px 0 0 10px;
-  background: rgba(10, 24, 31, 0.94);
-  box-shadow: -8px 8px 24px rgba(0, 0, 0, 0.3);
-  color: #b9fff4;
-  font-size: var(--font-xs);
-  letter-spacing: 0.06em;
-  writing-mode: vertical-rl;
-  cursor: pointer;
-  backdrop-filter: blur(10px);
-  transition: 0.16s ease;
-}
-
-.log-peek:hover {
-  border-color: rgba(83, 230, 203, 0.55);
-  background: rgba(18, 45, 52, 0.96);
-  transform: translateX(-2px);
-}
-
-.log-peek svg {
-  flex: 0 0 auto;
-  transform: rotate(90deg);
-}
-
-.log-peek b {
-  min-width: 18px;
-  padding: 2px 0;
-  border-radius: 5px;
-  background: rgba(83, 230, 203, 0.12);
-  color: #a4f7e9;
-  font-family: var(--mono);
-  font-weight: 500;
-  text-align: center;
+.log-toggle.is-collapsed svg {
+  transform: rotate(-90deg);
 }
 
 .log-slide-enter-active,
 .log-slide-leave-active {
-  transition: max-height 0.24s ease, opacity 0.2s ease, transform 0.24s ease;
+  transition: max-height 0.24s ease, opacity 0.2s ease;
   overflow: hidden;
 }
 
@@ -2002,31 +2456,18 @@ onBeforeUnmount(() => {
 .log-slide-leave-to {
   max-height: 0;
   opacity: 0;
-  transform: translateX(100%);
 }
 
 .log-slide-enter-to,
 .log-slide-leave-from {
-  max-height: 132px;
+  max-height: 280px;
   opacity: 1;
-  transform: translateX(0);
-}
-
-.log-tab-enter-active,
-.log-tab-leave-active {
-  transition: opacity 0.18s ease, transform 0.22s ease;
-}
-
-.log-tab-enter-from,
-.log-tab-leave-to {
-  opacity: 0;
-  transform: translateX(100%);
 }
 
 .log-list {
-  max-height: 96px;
+  max-height: 280px;
   overflow-y: auto;
-  padding: 0 16px 10px;
+  scrollbar-width: thin;
 }
 
 .log-empty {
@@ -2040,28 +2481,28 @@ onBeforeUnmount(() => {
   grid-template-columns: 68px minmax(0, 1fr);
   gap: 8px;
   padding: 4px 0;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.035);
+  border-bottom: 1px solid var(--border);
   font-size: var(--font-xs);
   line-height: 1.4;
 }
 
 .log-row time {
-  color: var(--ink-3);
+  color: var(--text-4);
   font-family: var(--mono);
   font-size: var(--font-xs);
 }
 
 .log-row b {
   display: block;
-  color: #bcd4d8;
-  font-weight: 500;
+  color: var(--ink-2);
+  font-weight: 600;
 }
 
 .log-row small {
   display: block;
   overflow: hidden;
   margin-top: 2px;
-  color: var(--ink-3);
+  color: var(--text-4);
   font-family: var(--mono);
   font-size: var(--font-xs);
   text-overflow: ellipsis;
@@ -2073,7 +2514,7 @@ onBeforeUnmount(() => {
 }
 
 .log-row--request b {
-  color: #8cd8ff;
+  color: var(--accent-2);
 }
 
 .log-row--error b {
@@ -2092,7 +2533,7 @@ onBeforeUnmount(() => {
 
 @media (max-width: 1280px) {
   .arm-console {
-    grid-template-columns: minmax(0, 1fr) 470px;
+    grid-template-columns: minmax(0, 1fr) 500px;
   }
 
   .jog-row {
@@ -2100,68 +2541,46 @@ onBeforeUnmount(() => {
   }
 }
 
-@media (max-width: 1020px) {
+@media (max-width: 1100px) {
   .arm-console {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: 340px minmax(0, 1fr);
-    height: auto;
+    grid-template-rows: minmax(300px, 46vh) minmax(0, 1fr);
   }
 
-  .stage {
-    min-height: 340px;
+  .stage-bottom {
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+  }
+
+  .stage-top {
+    top: 12px;
+    left: 12px;
+    right: 12px;
   }
 
   .console {
-    border-left: 0;
-    border-top: 1px solid rgba(111, 197, 255, 0.12);
-  }
-
-  .console__body {
-    max-height: 520px;
-  }
-
-  .log-peek {
-    position: sticky;
-    align-self: flex-end;
-    bottom: auto;
-    margin-top: auto;
-    border-right: 1px solid rgba(83, 230, 203, 0.24);
-    border-radius: 10px;
-    writing-mode: horizontal-tb;
-  }
-
-  .log-peek:hover {
-    transform: translateY(-2px);
-  }
-
-  .log-peek svg {
-    transform: none;
+    padding: 14px 14px 24px;
   }
 }
 
-@media (max-width: 620px) {
+@media (max-width: 720px) {
+  .card {
+    padding: 14px;
+    border-radius: 16px;
+  }
+
   .step-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .console__status {
-    flex-wrap: wrap;
+  .coord-search input {
+    width: 100px;
   }
 
-  .stage__hud {
-    max-width: calc(100% - 30px);
-    top: 10px;
-    left: 10px;
-  }
-
-  .stage__views {
-    top: auto;
-    right: 10px;
-    bottom: 10px;
-  }
-
-  .stage__hint {
-    display: none;
+  .stage-mode {
+    flex-direction: column;
+    align-items: stretch;
   }
 }
 </style>

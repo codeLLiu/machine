@@ -81,6 +81,11 @@ export const useNestStore = defineStore('nest', () => {
     }
   }
 
+  /** 页面自带更高频的轮询时可回写，保持顶栏错误徽标与页面数据一致 */
+  function setPlcErrors(next: AxisError[]): void {
+    plcErrors.value = next
+  }
+
   async function refreshCameras(): Promise<void> {
     try {
       cameras.value = await fetchCameras()
@@ -125,6 +130,7 @@ export const useNestStore = defineStore('nest', () => {
     publishingCount,
     refreshStatus,
     refreshErrors,
+    setPlcErrors,
     refreshCameras,
     setCameras,
     startPolling,

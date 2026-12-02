@@ -5,8 +5,8 @@
     "projectId": 8625028,
     "projectName": "机巢系统",
     "branch": "main",
-    "snapshotAt": "2026-11-29T12:59:02.497Z",
-    "note": "由 endpoint list + endpoint get 逐接口回读汇总；整体 export 接口返回 403，因此使用逐接口详情作为权威快照。"
+    "snapshotAt": "2026-12-01T02:16:34.360Z",
+    "note": "2026-12-01 复核：由 endpoint list + endpoint get 逐接口回读汇总；整体 export 接口返回 403，因此使用逐接口详情作为权威快照。"
   },
   "summary": {
     "total": 24,
@@ -23,23 +23,19 @@
     {
       "id": 498845302,
       "name": "单独测试读取寄存器(register类型的)",
-      "method": "post",
-      "path": "/api/testRead",
-      "status": "developing",
-      "folderId": 91758701,
-      "moduleId": 8255496,
-      "updatedAt": "2026-09-14T06:33:52Z",
+      "type": "http",
+      "serverId": "",
+      "preProcessors": [],
+      "postProcessors": [],
+      "inheritPreProcessors": {},
+      "inheritPostProcessors": {},
       "description": "",
       "operationId": "",
+      "sourceUrl": "",
+      "method": "post",
+      "path": "/api/testRead",
       "tags": [],
-      "parameters": {},
-      "commonParameters": {
-        "query": [],
-        "body": [],
-        "cookie": [],
-        "header": []
-      },
-      "auth": {},
+      "status": "developing",
       "requestBody": {
         "type": "application/json",
         "parameters": [],
@@ -81,6 +77,14 @@
         ],
         "oasExtensions": ""
       },
+      "parameters": {},
+      "commonParameters": {
+        "query": [],
+        "body": [],
+        "cookie": [],
+        "header": []
+      },
+      "auth": {},
       "responses": [
         {
           "id": "159151625",
@@ -128,28 +132,45 @@
           "id": "01a08433-85c0-762c-a0d4-8e8135f2dc81"
         }
       ],
-      "codeSamples": []
+      "codeSamples": [],
+      "projectId": 8625028,
+      "moduleId": 8255496,
+      "folderId": 91758701,
+      "ordering": 70,
+      "responsibleId": 0,
+      "commonResponseStatus": {},
+      "advancedSettings": {
+        "disabledSystemHeaders": {}
+      },
+      "customApiFields": {},
+      "oasExtensions": "",
+      "mockScript": {},
+      "createdAt": "2026-08-08T04:00:12.000Z",
+      "updatedAt": "2026-09-14T06:33:52.000Z",
+      "creatorId": 1547209,
+      "editorId": 1547209,
+      "creatorUserId": 1547209,
+      "editorUserId": 1547209,
+      "visibility": "INHERITED",
+      "securityScheme": {},
+      "callbacks": ""
     },
     {
       "id": 498874444,
       "name": "单独测试写入寄存器(register类型的)",
-      "method": "post",
-      "path": "/api/testWrite",
-      "status": "developing",
-      "folderId": 91758701,
-      "moduleId": 8255496,
-      "updatedAt": "2026-09-10T03:09:00Z",
+      "type": "http",
+      "serverId": "",
+      "preProcessors": [],
+      "postProcessors": [],
+      "inheritPreProcessors": {},
+      "inheritPostProcessors": {},
       "description": "",
       "operationId": "",
+      "sourceUrl": "",
+      "method": "post",
+      "path": "/api/testWrite",
       "tags": [],
-      "parameters": {},
-      "commonParameters": {
-        "query": [],
-        "body": [],
-        "cookie": [],
-        "header": []
-      },
-      "auth": {},
+      "status": "developing",
       "requestBody": {
         "type": "application/json",
         "parameters": [],
@@ -196,6 +217,14 @@
         ],
         "oasExtensions": ""
       },
+      "parameters": {},
+      "commonParameters": {
+        "query": [],
+        "body": [],
+        "cookie": [],
+        "header": []
+      },
+      "auth": {},
       "responses": [
         {
           "id": "197937788",
@@ -213,28 +242,45 @@
         }
       ],
       "responseExamples": [],
-      "codeSamples": []
+      "codeSamples": [],
+      "projectId": 8625028,
+      "moduleId": 8255496,
+      "folderId": 91758701,
+      "ordering": 80,
+      "responsibleId": 0,
+      "commonResponseStatus": {},
+      "advancedSettings": {
+        "disabledSystemHeaders": {}
+      },
+      "customApiFields": {},
+      "oasExtensions": "",
+      "mockScript": {},
+      "createdAt": "2026-08-08T07:07:20.000Z",
+      "updatedAt": "2026-09-10T03:09:00.000Z",
+      "creatorId": 1547209,
+      "editorId": 1547209,
+      "creatorUserId": 1547209,
+      "editorUserId": 1547209,
+      "visibility": "INHERITED",
+      "securityScheme": {},
+      "callbacks": ""
     },
     {
       "id": 524007114,
       "name": "功能调试",
-      "method": "post",
-      "path": "/api/functionDebug",
-      "status": "developing",
-      "folderId": 91758701,
-      "moduleId": 8255496,
-      "updatedAt": "2026-11-25T02:45:00Z",
+      "type": "http",
+      "serverId": "",
+      "preProcessors": [],
+      "postProcessors": [],
+      "inheritPreProcessors": {},
+      "inheritPostProcessors": {},
       "description": "# cmd:\n1、流程类的：\n```js\n    \"requestLand\" - 停机坪升起（无飞机）√\n    \"takeoffClosing\" - 停机坪下降 (无飞机) √\n    \"requestTakeoff\" - 停机坪升起松开起落架(有飞机) √\n    \"requestLandClose\" - 归中并下降(有飞机) √\n```\n2、单独操作：\n```js\n    \"errRest\"  -  复位各个伺服器的错误代码(包含) √\n    \"replace\" - 换电池 √\n    \"undercartRelease\" - 停机坪起落架释放 √\n    \"undercartFixed\" -停机坪起落架固定 √ \n    \"power\" - 开关机一次 √\n    \"fingerOpen\" - 指尖打开 √\n    \"fingerClose\" - 指尖闭合 √\n    \"matchStart\" - 开始对频状态 √\n    \"rcOpen\" - 打开遥控器\n    \"rcClose\" - 关闭遥控器 \n    \"liveOff\" - 开启灯光\n   \"lightOff\" - 关闭灯光\n   \"uavPower\" - 无人机开/关机\n   \"liveOn\" - 开始推流\n   \"liveOff\" - 结束推流\n   \"clear\" - 清除错误\n   \"acOpen\" - 打开压缩机\n  \"acClose\" - 关闭压缩机\n```\n\n",
       "operationId": "",
+      "sourceUrl": "",
+      "method": "post",
+      "path": "/api/functionDebug",
       "tags": [],
-      "parameters": {},
-      "commonParameters": {
-        "query": [],
-        "body": [],
-        "cookie": [],
-        "header": []
-      },
-      "auth": {},
+      "status": "developing",
       "requestBody": {
         "type": "application/json",
         "parameters": [],
@@ -271,6 +317,14 @@
         ],
         "oasExtensions": ""
       },
+      "parameters": {},
+      "commonParameters": {
+        "query": [],
+        "body": [],
+        "cookie": [],
+        "header": []
+      },
+      "auth": {},
       "responses": [
         {
           "id": "139851036",
@@ -310,28 +364,45 @@
           "id": "01a13896-39f2-74bb-ad14-a77b187ab4c6"
         }
       ],
-      "codeSamples": []
+      "codeSamples": [],
+      "projectId": 8625028,
+      "moduleId": 8255496,
+      "folderId": 91758701,
+      "ordering": 126,
+      "responsibleId": 0,
+      "commonResponseStatus": {},
+      "advancedSettings": {
+        "disabledSystemHeaders": {}
+      },
+      "customApiFields": {},
+      "oasExtensions": "",
+      "mockScript": {},
+      "createdAt": "2026-10-13T09:14:47.000Z",
+      "updatedAt": "2026-11-25T02:45:00.000Z",
+      "creatorId": 1547209,
+      "editorId": 1547209,
+      "creatorUserId": 1547209,
+      "editorUserId": 1547209,
+      "visibility": "INHERITED",
+      "securityScheme": {},
+      "callbacks": ""
     },
     {
       "id": 524186850,
       "name": "获取MQTT参数",
-      "method": "get",
-      "path": "/api/getMqtt",
-      "status": "developing",
-      "folderId": 91758701,
-      "moduleId": 8255496,
-      "updatedAt": "2026-11-19T10:06:42Z",
+      "type": "http",
+      "serverId": "",
+      "preProcessors": [],
+      "postProcessors": [],
+      "inheritPreProcessors": {},
+      "inheritPostProcessors": {},
       "description": "",
       "operationId": "",
+      "sourceUrl": "",
+      "method": "get",
+      "path": "/api/getMqtt",
       "tags": [],
-      "parameters": {},
-      "commonParameters": {
-        "query": [],
-        "body": [],
-        "cookie": [],
-        "header": []
-      },
-      "auth": {},
+      "status": "developing",
       "requestBody": {
         "type": "none",
         "parameters": [],
@@ -347,6 +418,9 @@
             "data": {
               "type": "object",
               "properties": {
+                "deviceId": {
+                  "type": "string"
+                },
                 "host": {
                   "type": "array",
                   "items": {
@@ -518,6 +592,7 @@
                 }
               },
               "required": [
+                "deviceId",
                 "host",
                 "addr",
                 "port",
@@ -532,6 +607,7 @@
                 "ssl"
               ],
               "x-apifox-orders": [
+                "deviceId",
                 "host",
                 "addr",
                 "port",
@@ -563,12 +639,20 @@
         "examples": [
           {
             "mediaType": "application/json",
-            "value": "{\"code\":1,\"msg\":\"\",\"data\":{\"host\":[{\"num\":0,\"text\":\"mqtts://\",\"isSelect\":1},{\"num\":1,\"text\":\"mqtt://\",\"isSelect\":0}],\"addr\":\"192.168.1.10\",\"port\":1883,\"clientId\":\"JBYUAD-8AF33CB25E899\",\"qos\":[{\"num\":0,\"text\":\"QOS 0\",\"isSelect\":0},{\"num\":1,\"text\":\"QOS 1\",\"isSelect\":0},{\"num\":2,\"text\":\"QOS 2\",\"isSelect\":1}],\"keepalive\":10,\"serverId\":\"server12345678\",\"user\":\"admin\",\"passwd\":\"J100y@ups.2025\",\"ver\":[{\"num\":0,\"text\":\"3.1.1\",\"isSelect\":1},{\"num\":1,\"text\":\"5.0\",\"isSelect\":0}],\"cert\":{\"caFile\":\"ca-cert.pem\",\"certFile\":\"client-cert.pem\",\"keyFile\":\"client-key.pem\"},\"ssl\":{\"enable\":1,\"list\":[{\"num\":0,\"text\":\"不认证\",\"isSelect\":0},{\"num\":1,\"text\":\"服务器认证\",\"isSelect\":0},{\"num\":2,\"text\":\"双向认证\",\"isSelect\":1}]}}}",
+            "value": "{\r\n    \"code\": 1,\r\n    \"msg\": \"\",\r\n    \"data\": {\r\n        \"deviceId\": \"JBYUAD-8AF33CB25E899\",\r\n        \"host\": [\r\n            {\r\n                \"num\": 0,\r\n                \"text\": \"mqtts://\",\r\n                \"isSelect\": 1\r\n            },\r\n            {\r\n                \"num\": 1,\r\n                \"text\": \"mqtt://\",\r\n                \"isSelect\": 0\r\n            }\r\n        ],\r\n        \"addr\": \"192.168.1.10\",\r\n        \"port\": 1883,\r\n        \"clientId\": \"JBYUAD-8AF33CB25E899\",\r\n        \"qos\": [\r\n            {\r\n                \"num\": 0,\r\n                \"text\": \"QOS 0\",\r\n                \"isSelect\": 0\r\n            },\r\n            {\r\n                \"num\": 1,\r\n                \"text\": \"QOS 1\",\r\n                \"isSelect\": 0\r\n            },\r\n            {\r\n                \"num\": 2,\r\n                \"text\": \"QOS 2\",\r\n                \"isSelect\": 1\r\n            }\r\n        ],\r\n        \"keepalive\": 10,\r\n        \"serverId\": \"server12345678\",\r\n        \"user\": \"admin\",\r\n        \"passwd\": \"J100y@ups.2025\",\r\n        \"ver\": [\r\n            {\r\n                \"num\": 0,\r\n                \"text\": \"3.1.1\",\r\n                \"isSelect\": 1\r\n            },\r\n            {\r\n                \"num\": 1,\r\n                \"text\": \"5.0\",\r\n                \"isSelect\": 0\r\n            }\r\n        ],\r\n        \"cert\": {\r\n            \"caFile\": \"ca-cert.pem\",\r\n            \"certFile\": \"client-cert.pem\",\r\n            \"keyFile\": \"client-key.pem\"\r\n        },\r\n        \"ssl\": {\r\n            \"enable\": 1,\r\n            \"list\": [\r\n                {\r\n                    \"num\": 0,\r\n                    \"text\": \"不认证\",\r\n                    \"isSelect\": 0\r\n                },\r\n                {\r\n                    \"num\": 1,\r\n                    \"text\": \"服务器认证\",\r\n                    \"isSelect\": 0\r\n                },\r\n                {\r\n                    \"num\": 2,\r\n                    \"text\": \"双向认证\",\r\n                    \"isSelect\": 1\r\n                }\r\n            ]\r\n        }\r\n    }\r\n}",
             "name": "示例 1"
           }
         ],
         "oasExtensions": ""
       },
+      "parameters": {},
+      "commonParameters": {
+        "query": [],
+        "body": [],
+        "cookie": [],
+        "header": []
+      },
+      "auth": {},
       "responses": [
         {
           "id": "193196260",
@@ -588,6 +672,9 @@
               "data": {
                 "type": "object",
                 "properties": {
+                  "deviceId": {
+                    "type": "string"
+                  },
                   "host": {
                     "type": "array",
                     "items": {
@@ -746,6 +833,7 @@
                   }
                 },
                 "required": [
+                  "deviceId",
                   "host",
                   "addr",
                   "port",
@@ -761,6 +849,7 @@
                   "sslEnable"
                 ],
                 "x-apifox-orders": [
+                  "deviceId",
                   "host",
                   "addr",
                   "port",
@@ -798,32 +887,49 @@
         {
           "name": "成功示例",
           "responseId": "193196260",
-          "data": "{\"code\":1,\"msg\":\"\",\"data\":{\"host\":[{\"num\":0,\"text\":\"mqtts://\",\"isSelected\":1},{\"num\":1,\"text\":\"mqtt://\",\"isSelected\":0}],\"addr\":\"192.168.1.10\",\"port\":1883,\"clientId\":\"JBYUAD-8AF33CB25E899\",\"qos\":[{\"num\":0,\"text\":\"QOS 0\",\"isSelected\":0},{\"num\":1,\"text\":\"QOS 1\",\"isSelected\":0},{\"num\":2,\"text\":\"QOS 2\",\"isSelected\":1}],\"keepalive\":10,\"serverId\":\"server12345678\",\"user\":\"admin\",\"passwd\":\"J100y@ups.2025\",\"ver\":[{\"num\":0,\"text\":\"3.1.1\",\"isSelected\":1},{\"num\":1,\"text\":\"5.0\",\"isSelected\":0}],\"cert\":{\"caFile\":\"ca-cert.pem\",\"certFile\":\"client-cert.pem\",\"keyFile\":\"client-key.pem\"},\"sslEnable\":1,\"ssl\":[{\"num\":0,\"text\":\"不认证\",\"isSelected\":0},{\"num\":1,\"text\":\"服务器认证\",\"isSelected\":0},{\"num\":2,\"text\":\"双向认证\",\"isSelected\":1}]}}",
+          "data": "{\r\n    \"code\": 1,\r\n    \"msg\": \"\",\r\n    \"data\": {\r\n        \"deviceId\": \"JBYUAD-8AF33CB25E899\",\r\n        \"host\": [\r\n            {\r\n                \"num\": 0,\r\n                \"text\": \"mqtts://\",\r\n                \"isSelected\": 1\r\n            },\r\n            {\r\n                \"num\": 1,\r\n                \"text\": \"mqtt://\",\r\n                \"isSelected\": 0\r\n            }\r\n        ],\r\n        \"addr\": \"192.168.1.10\",\r\n        \"port\": 1883,\r\n        \"clientId\": \"JBYUAD-8AF33CB25E899\",\r\n        \"qos\": [\r\n            {\r\n                \"num\": 0,\r\n                \"text\": \"QOS 0\",\r\n                \"isSelected\": 0\r\n            },\r\n            {\r\n                \"num\": 1,\r\n                \"text\": \"QOS 1\",\r\n                \"isSelected\": 0\r\n            },\r\n            {\r\n                \"num\": 2,\r\n                \"text\": \"QOS 2\",\r\n                \"isSelected\": 1\r\n            }\r\n        ],\r\n        \"keepalive\": 10,\r\n        \"serverId\": \"server12345678\",\r\n        \"user\": \"admin\",\r\n        \"passwd\": \"J100y@ups.2025\",\r\n        \"ver\": [\r\n            {\r\n                \"num\": 0,\r\n                \"text\": \"3.1.1\",\r\n                \"isSelected\": 1\r\n            },\r\n            {\r\n                \"num\": 1,\r\n                \"text\": \"5.0\",\r\n                \"isSelected\": 0\r\n            }\r\n        ],\r\n        \"cert\": {\r\n            \"caFile\": \"ca-cert.pem\",\r\n            \"certFile\": \"client-cert.pem\",\r\n            \"keyFile\": \"client-key.pem\"\r\n        },\r\n        \"sslEnable\": 1,\r\n        \"ssl\": [\r\n            {\r\n                \"num\": 0,\r\n                \"text\": \"不认证\",\r\n                \"isSelected\": 0\r\n            },\r\n            {\r\n                \"num\": 1,\r\n                \"text\": \"服务器认证\",\r\n                \"isSelected\": 0\r\n            },\r\n            {\r\n                \"num\": 2,\r\n                \"text\": \"双向认证\",\r\n                \"isSelected\": 1\r\n            }\r\n        ]\r\n    }\r\n}",
           "id": "01a161a2-fad1-72cb-838e-b6b9c66f964d"
         }
       ],
-      "codeSamples": []
+      "codeSamples": [],
+      "projectId": 8625028,
+      "moduleId": 8255496,
+      "folderId": 91758701,
+      "ordering": 136,
+      "responsibleId": 0,
+      "commonResponseStatus": {},
+      "advancedSettings": {
+        "disabledSystemHeaders": {}
+      },
+      "customApiFields": {},
+      "oasExtensions": "",
+      "mockScript": {},
+      "createdAt": "2026-10-14T02:28:04.000Z",
+      "updatedAt": "2026-11-19T10:06:42.000Z",
+      "creatorId": 1547209,
+      "editorId": 1547209,
+      "creatorUserId": 1547209,
+      "editorUserId": 1547209,
+      "visibility": "INHERITED",
+      "securityScheme": {},
+      "callbacks": ""
     },
     {
       "id": 524200647,
       "name": "设置MQTT参数",
-      "method": "post",
-      "path": "/api/setMqtt",
-      "status": "developing",
-      "folderId": 91758701,
-      "moduleId": 8255496,
-      "updatedAt": "2026-11-19T10:06:57Z",
+      "type": "http",
+      "serverId": "",
+      "preProcessors": [],
+      "postProcessors": [],
+      "inheritPreProcessors": {},
+      "inheritPostProcessors": {},
       "description": "",
       "operationId": "",
+      "sourceUrl": "",
+      "method": "post",
+      "path": "/api/setMqtt",
       "tags": [],
-      "parameters": {},
-      "commonParameters": {
-        "query": [],
-        "body": [],
-        "cookie": [],
-        "header": []
-      },
-      "auth": {},
+      "status": "developing",
       "requestBody": {
         "type": "application/json",
         "parameters": [],
@@ -1059,6 +1165,14 @@
         ],
         "oasExtensions": ""
       },
+      "parameters": {},
+      "commonParameters": {
+        "query": [],
+        "body": [],
+        "cookie": [],
+        "header": []
+      },
+      "auth": {},
       "responses": [
         {
           "id": "152223842",
@@ -1099,28 +1213,45 @@
           "id": "01a13842-8583-7008-bf8d-e43a9d17364c"
         }
       ],
-      "codeSamples": []
+      "codeSamples": [],
+      "projectId": 8625028,
+      "moduleId": 8255496,
+      "folderId": 91758701,
+      "ordering": 146,
+      "responsibleId": 0,
+      "commonResponseStatus": {},
+      "advancedSettings": {
+        "disabledSystemHeaders": {}
+      },
+      "customApiFields": {},
+      "oasExtensions": "",
+      "mockScript": {},
+      "createdAt": "2026-10-14T02:34:06.000Z",
+      "updatedAt": "2026-11-19T10:06:57.000Z",
+      "creatorId": 1547209,
+      "editorId": 1547209,
+      "creatorUserId": 1547209,
+      "editorUserId": 1547209,
+      "visibility": "INHERITED",
+      "securityScheme": {},
+      "callbacks": ""
     },
     {
       "id": 524201696,
       "name": "获取PLC参数",
-      "method": "get",
-      "path": "/api/getPlc",
-      "status": "developing",
-      "folderId": 91758701,
-      "moduleId": 8255496,
-      "updatedAt": "2026-10-23T02:38:20Z",
+      "type": "http",
+      "serverId": "",
+      "preProcessors": [],
+      "postProcessors": [],
+      "inheritPreProcessors": {},
+      "inheritPostProcessors": {},
       "description": "",
       "operationId": "",
+      "sourceUrl": "",
+      "method": "get",
+      "path": "/api/getPlc",
       "tags": [],
-      "parameters": {},
-      "commonParameters": {
-        "query": [],
-        "body": [],
-        "cookie": [],
-        "header": []
-      },
-      "auth": {},
+      "status": "developing",
       "requestBody": {
         "type": "none",
         "parameters": [],
@@ -1129,6 +1260,14 @@
         "examples": [],
         "oasExtensions": ""
       },
+      "parameters": {},
+      "commonParameters": {
+        "query": [],
+        "body": [],
+        "cookie": [],
+        "header": []
+      },
+      "auth": {},
       "responses": [
         {
           "id": "129095678",
@@ -1189,28 +1328,45 @@
           "id": "01a13843-e4fb-756f-b086-ea18a489a776"
         }
       ],
-      "codeSamples": []
+      "codeSamples": [],
+      "projectId": 8625028,
+      "moduleId": 8255496,
+      "folderId": 91758701,
+      "ordering": 156,
+      "responsibleId": 0,
+      "commonResponseStatus": {},
+      "advancedSettings": {
+        "disabledSystemHeaders": {}
+      },
+      "customApiFields": {},
+      "oasExtensions": "",
+      "mockScript": {},
+      "createdAt": "2026-10-14T02:35:36.000Z",
+      "updatedAt": "2026-10-23T02:38:20.000Z",
+      "creatorId": 1547209,
+      "editorId": 1547209,
+      "creatorUserId": 1547209,
+      "editorUserId": 1547209,
+      "visibility": "INHERITED",
+      "securityScheme": {},
+      "callbacks": ""
     },
     {
       "id": 524205897,
       "name": "设置PLC参数",
-      "method": "post",
-      "path": "/api/setPlc",
-      "status": "developing",
-      "folderId": 91758701,
-      "moduleId": 8255496,
-      "updatedAt": "2026-10-23T02:15:08Z",
+      "type": "http",
+      "serverId": "",
+      "preProcessors": [],
+      "postProcessors": [],
+      "inheritPreProcessors": {},
+      "inheritPostProcessors": {},
       "description": "",
       "operationId": "",
+      "sourceUrl": "",
+      "method": "post",
+      "path": "/api/setPlc",
       "tags": [],
-      "parameters": {},
-      "commonParameters": {
-        "query": [],
-        "body": [],
-        "cookie": [],
-        "header": []
-      },
-      "auth": {},
+      "status": "developing",
       "requestBody": {
         "type": "application/json",
         "parameters": [],
@@ -1246,6 +1402,14 @@
         ],
         "oasExtensions": ""
       },
+      "parameters": {},
+      "commonParameters": {
+        "query": [],
+        "body": [],
+        "cookie": [],
+        "header": []
+      },
+      "auth": {},
       "responses": [
         {
           "id": "191869405",
@@ -1285,28 +1449,45 @@
           "id": "01a13848-b1b6-7162-8a99-a45577eeda9b"
         }
       ],
-      "codeSamples": []
+      "codeSamples": [],
+      "projectId": 8625028,
+      "moduleId": 8255496,
+      "folderId": 91758701,
+      "ordering": 166,
+      "responsibleId": 0,
+      "commonResponseStatus": {},
+      "advancedSettings": {
+        "disabledSystemHeaders": {}
+      },
+      "customApiFields": {},
+      "oasExtensions": "",
+      "mockScript": {},
+      "createdAt": "2026-10-14T02:40:51.000Z",
+      "updatedAt": "2026-10-23T02:15:08.000Z",
+      "creatorId": 1547209,
+      "editorId": 1547209,
+      "creatorUserId": 1547209,
+      "editorUserId": 1547209,
+      "visibility": "INHERITED",
+      "securityScheme": {},
+      "callbacks": ""
     },
     {
       "id": 524207742,
       "name": "获取摄像头参数",
-      "method": "get",
-      "path": "/api/getCamera",
-      "status": "developing",
-      "folderId": 91758701,
-      "moduleId": 8255496,
-      "updatedAt": "2026-11-16T06:57:07Z",
+      "type": "http",
+      "serverId": "",
+      "preProcessors": [],
+      "postProcessors": [],
+      "inheritPreProcessors": {},
+      "inheritPostProcessors": {},
       "description": "",
       "operationId": "",
+      "sourceUrl": "",
+      "method": "get",
+      "path": "/api/getCamera",
       "tags": [],
-      "parameters": {},
-      "commonParameters": {
-        "query": [],
-        "body": [],
-        "cookie": [],
-        "header": []
-      },
-      "auth": {},
+      "status": "developing",
       "requestBody": {
         "type": "none",
         "parameters": [],
@@ -1315,6 +1496,14 @@
         "examples": [],
         "oasExtensions": ""
       },
+      "parameters": {},
+      "commonParameters": {
+        "query": [],
+        "body": [],
+        "cookie": [],
+        "header": []
+      },
+      "auth": {},
       "responses": [
         {
           "id": "110194077",
@@ -1410,28 +1599,45 @@
           "id": "01a13849-fe48-72d9-bfeb-6c708e3d9ae8"
         }
       ],
-      "codeSamples": []
+      "codeSamples": [],
+      "projectId": 8625028,
+      "moduleId": 8255496,
+      "folderId": 91758701,
+      "ordering": 176,
+      "responsibleId": 0,
+      "commonResponseStatus": {},
+      "advancedSettings": {
+        "disabledSystemHeaders": {}
+      },
+      "customApiFields": {},
+      "oasExtensions": "",
+      "mockScript": {},
+      "createdAt": "2026-10-14T02:42:16.000Z",
+      "updatedAt": "2026-11-16T06:57:07.000Z",
+      "creatorId": 1547209,
+      "editorId": 1547209,
+      "creatorUserId": 1547209,
+      "editorUserId": 1547209,
+      "visibility": "INHERITED",
+      "securityScheme": {},
+      "callbacks": ""
     },
     {
       "id": 524215377,
       "name": "设置摄像头参数",
-      "method": "post",
-      "path": "/api/setCamera",
-      "status": "developing",
-      "folderId": 91758701,
-      "moduleId": 8255496,
-      "updatedAt": "2026-11-09T02:27:33Z",
+      "type": "http",
+      "serverId": "",
+      "preProcessors": [],
+      "postProcessors": [],
+      "inheritPreProcessors": {},
+      "inheritPostProcessors": {},
       "description": "",
       "operationId": "",
+      "sourceUrl": "",
+      "method": "post",
+      "path": "/api/setCamera",
       "tags": [],
-      "parameters": {},
-      "commonParameters": {
-        "query": [],
-        "body": [],
-        "cookie": [],
-        "header": []
-      },
-      "auth": {},
+      "status": "developing",
       "requestBody": {
         "type": "application/json",
         "parameters": [],
@@ -1480,6 +1686,14 @@
         ],
         "oasExtensions": ""
       },
+      "parameters": {},
+      "commonParameters": {
+        "query": [],
+        "body": [],
+        "cookie": [],
+        "header": []
+      },
+      "auth": {},
       "responses": [
         {
           "id": "183664261",
@@ -1497,28 +1711,45 @@
         }
       ],
       "responseExamples": [],
-      "codeSamples": []
+      "codeSamples": [],
+      "projectId": 8625028,
+      "moduleId": 8255496,
+      "folderId": 91758701,
+      "ordering": 186,
+      "responsibleId": 0,
+      "commonResponseStatus": {},
+      "advancedSettings": {
+        "disabledSystemHeaders": {}
+      },
+      "customApiFields": {},
+      "oasExtensions": "",
+      "mockScript": {},
+      "createdAt": "2026-10-14T02:47:03.000Z",
+      "updatedAt": "2026-11-09T02:27:33.000Z",
+      "creatorId": 1547209,
+      "editorId": 1547209,
+      "creatorUserId": 1547209,
+      "editorUserId": 1547209,
+      "visibility": "INHERITED",
+      "securityScheme": {},
+      "callbacks": ""
     },
     {
       "id": 524251232,
       "name": "获取运行参数",
-      "method": "get",
-      "path": "/api/getRunStatus",
-      "status": "developing",
-      "folderId": 91758701,
-      "moduleId": 8255496,
-      "updatedAt": "2026-11-20T06:51:21Z",
+      "type": "http",
+      "serverId": "",
+      "preProcessors": [],
+      "postProcessors": [],
+      "inheritPreProcessors": {},
+      "inheritPostProcessors": {},
       "description": "",
       "operationId": "",
+      "sourceUrl": "",
+      "method": "get",
+      "path": "/api/getRunStatus",
       "tags": [],
-      "parameters": {},
-      "commonParameters": {
-        "query": [],
-        "body": [],
-        "cookie": [],
-        "header": []
-      },
-      "auth": {},
+      "status": "developing",
       "requestBody": {
         "type": "none",
         "parameters": [],
@@ -1527,6 +1758,14 @@
         "examples": [],
         "oasExtensions": ""
       },
+      "parameters": {},
+      "commonParameters": {
+        "query": [],
+        "body": [],
+        "cookie": [],
+        "header": []
+      },
+      "auth": {},
       "responses": [
         {
           "id": "143556584",
@@ -1775,28 +2014,45 @@
           "id": "01a1386b-e609-70e8-a204-274e15cf1aea"
         }
       ],
-      "codeSamples": []
+      "codeSamples": [],
+      "projectId": 8625028,
+      "moduleId": 8255496,
+      "folderId": 91758701,
+      "ordering": 196,
+      "responsibleId": 0,
+      "commonResponseStatus": {},
+      "advancedSettings": {
+        "disabledSystemHeaders": {}
+      },
+      "customApiFields": {},
+      "oasExtensions": "",
+      "mockScript": {},
+      "createdAt": "2026-10-14T03:19:18.000Z",
+      "updatedAt": "2026-11-20T06:51:21.000Z",
+      "creatorId": 1547209,
+      "editorId": 1547209,
+      "creatorUserId": 1547209,
+      "editorUserId": 1547209,
+      "visibility": "INHERITED",
+      "securityScheme": {},
+      "callbacks": ""
     },
     {
       "id": 524418471,
       "name": "获取PLC错误代码",
-      "method": "get",
-      "path": "/api/getPlcErr",
-      "status": "developing",
-      "folderId": 91758701,
-      "moduleId": 8255496,
-      "updatedAt": "2026-10-29T02:39:35Z",
+      "type": "http",
+      "serverId": "",
+      "preProcessors": [],
+      "postProcessors": [],
+      "inheritPreProcessors": {},
+      "inheritPostProcessors": {},
       "description": "",
       "operationId": "",
+      "sourceUrl": "",
+      "method": "get",
+      "path": "/api/getPlcErr",
       "tags": [],
-      "parameters": {},
-      "commonParameters": {
-        "query": [],
-        "body": [],
-        "cookie": [],
-        "header": []
-      },
-      "auth": {},
+      "status": "developing",
       "requestBody": {
         "type": "application/json",
         "parameters": [],
@@ -1809,6 +2065,14 @@
         "examples": [],
         "oasExtensions": ""
       },
+      "parameters": {},
+      "commonParameters": {
+        "query": [],
+        "body": [],
+        "cookie": [],
+        "header": []
+      },
+      "auth": {},
       "responses": [
         {
           "id": "106473120",
@@ -1898,28 +2162,45 @@
           "id": "01a166f8-9fbe-7455-be2f-fb636e7c8f36"
         }
       ],
-      "codeSamples": []
+      "codeSamples": [],
+      "projectId": 8625028,
+      "moduleId": 8255496,
+      "folderId": 91758701,
+      "ordering": 206,
+      "responsibleId": 0,
+      "commonResponseStatus": {},
+      "advancedSettings": {
+        "disabledSystemHeaders": {}
+      },
+      "customApiFields": {},
+      "oasExtensions": "",
+      "mockScript": {},
+      "createdAt": "2026-10-14T07:32:21.000Z",
+      "updatedAt": "2026-10-29T02:39:35.000Z",
+      "creatorId": 1547209,
+      "editorId": 1547209,
+      "creatorUserId": 1547209,
+      "editorUserId": 1547209,
+      "visibility": "INHERITED",
+      "securityScheme": {},
+      "callbacks": ""
     },
     {
       "id": 524542209,
       "name": "上传证书",
-      "method": "post",
-      "path": "/api/uploadCert",
-      "status": "developing",
-      "folderId": 91758701,
-      "moduleId": 8255496,
-      "updatedAt": "2026-10-19T03:12:55Z",
+      "type": "http",
+      "serverId": "",
+      "preProcessors": [],
+      "postProcessors": [],
+      "inheritPreProcessors": {},
+      "inheritPostProcessors": {},
       "description": "",
       "operationId": "",
+      "sourceUrl": "",
+      "method": "post",
+      "path": "/api/uploadCert",
       "tags": [],
-      "parameters": {},
-      "commonParameters": {
-        "query": [],
-        "body": [],
-        "cookie": [],
-        "header": []
-      },
-      "auth": {},
+      "status": "developing",
       "requestBody": {
         "type": "application/json",
         "parameters": [],
@@ -1957,6 +2238,14 @@
         "examples": [],
         "oasExtensions": ""
       },
+      "parameters": {},
+      "commonParameters": {
+        "query": [],
+        "body": [],
+        "cookie": [],
+        "header": []
+      },
+      "auth": {},
       "responses": [
         {
           "id": "153159994",
@@ -1996,28 +2285,45 @@
           "id": "01a139e2-5d50-77b9-b2d2-1294fd249e44"
         }
       ],
-      "codeSamples": []
+      "codeSamples": [],
+      "projectId": 8625028,
+      "moduleId": 8255496,
+      "folderId": 91758701,
+      "ordering": 216,
+      "responsibleId": 0,
+      "commonResponseStatus": {},
+      "advancedSettings": {
+        "disabledSystemHeaders": {}
+      },
+      "customApiFields": {},
+      "oasExtensions": "",
+      "mockScript": {},
+      "createdAt": "2026-10-14T10:08:19.000Z",
+      "updatedAt": "2026-10-19T03:12:55.000Z",
+      "creatorId": 1547209,
+      "editorId": 1547209,
+      "creatorUserId": 1547209,
+      "editorUserId": 1547209,
+      "visibility": "INHERITED",
+      "securityScheme": {},
+      "callbacks": ""
     },
     {
       "id": 524542489,
       "name": "重启软件",
-      "method": "post",
-      "path": "/api/reboot",
-      "status": "developing",
-      "folderId": 91758701,
-      "moduleId": 8255496,
-      "updatedAt": "2026-10-23T09:59:35Z",
+      "type": "http",
+      "serverId": "",
+      "preProcessors": [],
+      "postProcessors": [],
+      "inheritPreProcessors": {},
+      "inheritPostProcessors": {},
       "description": "",
       "operationId": "",
+      "sourceUrl": "",
+      "method": "post",
+      "path": "/api/reboot",
       "tags": [],
-      "parameters": {},
-      "commonParameters": {
-        "query": [],
-        "body": [],
-        "cookie": [],
-        "header": []
-      },
-      "auth": {},
+      "status": "developing",
       "requestBody": {
         "type": "application/json",
         "parameters": [],
@@ -2039,6 +2345,14 @@
         "examples": [],
         "oasExtensions": ""
       },
+      "parameters": {},
+      "commonParameters": {
+        "query": [],
+        "body": [],
+        "cookie": [],
+        "header": []
+      },
+      "auth": {},
       "responses": [
         {
           "id": "150280428",
@@ -2078,28 +2392,45 @@
           "id": "01a139e3-7ece-749c-9903-6fa10ac064ef"
         }
       ],
-      "codeSamples": []
+      "codeSamples": [],
+      "projectId": 8625028,
+      "moduleId": 8255496,
+      "folderId": 91758701,
+      "ordering": 226,
+      "responsibleId": 0,
+      "commonResponseStatus": {},
+      "advancedSettings": {
+        "disabledSystemHeaders": {}
+      },
+      "customApiFields": {},
+      "oasExtensions": "",
+      "mockScript": {},
+      "createdAt": "2026-10-14T10:09:33.000Z",
+      "updatedAt": "2026-10-23T09:59:35.000Z",
+      "creatorId": 1547209,
+      "editorId": 1547209,
+      "creatorUserId": 1547209,
+      "editorUserId": 1547209,
+      "visibility": "INHERITED",
+      "securityScheme": {},
+      "callbacks": ""
     },
     {
       "id": 527970847,
       "name": "设置系统参数",
-      "method": "post",
-      "path": "/api/setSystem",
-      "status": "developing",
-      "folderId": 91758701,
-      "moduleId": 8255496,
-      "updatedAt": "2026-10-27T08:16:54Z",
+      "type": "http",
+      "serverId": "",
+      "preProcessors": [],
+      "postProcessors": [],
+      "inheritPreProcessors": {},
+      "inheritPostProcessors": {},
       "description": "",
       "operationId": "",
+      "sourceUrl": "",
+      "method": "post",
+      "path": "/api/setSystem",
       "tags": [],
-      "parameters": {},
-      "commonParameters": {
-        "query": [],
-        "body": [],
-        "cookie": [],
-        "header": []
-      },
-      "auth": {},
+      "status": "developing",
       "requestBody": {
         "type": "application/json",
         "parameters": [],
@@ -2130,6 +2461,14 @@
         ],
         "oasExtensions": ""
       },
+      "parameters": {},
+      "commonParameters": {
+        "query": [],
+        "body": [],
+        "cookie": [],
+        "header": []
+      },
+      "auth": {},
       "responses": [
         {
           "id": "140719925",
@@ -2147,28 +2486,45 @@
         }
       ],
       "responseExamples": [],
-      "codeSamples": []
+      "codeSamples": [],
+      "projectId": 8625028,
+      "moduleId": 8255496,
+      "folderId": 91758701,
+      "ordering": 236,
+      "responsibleId": 0,
+      "commonResponseStatus": {},
+      "advancedSettings": {
+        "disabledSystemHeaders": {}
+      },
+      "customApiFields": {},
+      "oasExtensions": "",
+      "mockScript": {},
+      "createdAt": "2026-10-23T02:43:10.000Z",
+      "updatedAt": "2026-10-27T08:16:54.000Z",
+      "creatorId": 1547209,
+      "editorId": 1547209,
+      "creatorUserId": 1547209,
+      "editorUserId": 1547209,
+      "visibility": "INHERITED",
+      "securityScheme": {},
+      "callbacks": ""
     },
     {
       "id": 528622000,
       "name": "启动视频",
-      "method": "post",
-      "path": "/api/startStream",
-      "status": "developing",
-      "folderId": 91758701,
-      "moduleId": 8255496,
-      "updatedAt": "2026-10-26T07:44:31Z",
+      "type": "http",
+      "serverId": "",
+      "preProcessors": [],
+      "postProcessors": [],
+      "inheritPreProcessors": {},
+      "inheritPostProcessors": {},
       "description": "",
       "operationId": "",
+      "sourceUrl": "",
+      "method": "post",
+      "path": "/api/startStream",
       "tags": [],
-      "parameters": {},
-      "commonParameters": {
-        "query": [],
-        "body": [],
-        "cookie": [],
-        "header": []
-      },
-      "auth": {},
+      "status": "developing",
       "requestBody": {
         "type": "application/json",
         "parameters": [],
@@ -2184,6 +2540,14 @@
         "examples": [],
         "oasExtensions": ""
       },
+      "parameters": {},
+      "commonParameters": {
+        "query": [],
+        "body": [],
+        "cookie": [],
+        "header": []
+      },
+      "auth": {},
       "responses": [
         {
           "id": "124128690",
@@ -2271,28 +2635,45 @@
           "id": "01a17602-0d45-7336-b1b7-8d645ca84401"
         }
       ],
-      "codeSamples": []
+      "codeSamples": [],
+      "projectId": 8625028,
+      "moduleId": 8255496,
+      "folderId": 91758701,
+      "ordering": 246,
+      "responsibleId": 0,
+      "commonResponseStatus": {},
+      "advancedSettings": {
+        "disabledSystemHeaders": {}
+      },
+      "customApiFields": {},
+      "oasExtensions": "",
+      "mockScript": {},
+      "createdAt": "2026-10-26T02:20:08.000Z",
+      "updatedAt": "2026-10-26T07:44:31.000Z",
+      "creatorId": 1547209,
+      "editorId": 1547209,
+      "creatorUserId": 1547209,
+      "editorUserId": 1547209,
+      "visibility": "INHERITED",
+      "securityScheme": {},
+      "callbacks": ""
     },
     {
       "id": 528622636,
       "name": "停止视频",
-      "method": "post",
-      "path": "/api/stopStream",
-      "status": "developing",
-      "folderId": 91758701,
-      "moduleId": 8255496,
-      "updatedAt": "2026-10-26T02:21:41Z",
+      "type": "http",
+      "serverId": "",
+      "preProcessors": [],
+      "postProcessors": [],
+      "inheritPreProcessors": {},
+      "inheritPostProcessors": {},
       "description": "",
       "operationId": "",
+      "sourceUrl": "",
+      "method": "post",
+      "path": "/api/stopStream",
       "tags": [],
-      "parameters": {},
-      "commonParameters": {
-        "query": [],
-        "body": [],
-        "cookie": [],
-        "header": []
-      },
-      "auth": {},
+      "status": "developing",
       "requestBody": {
         "type": "application/json",
         "parameters": [],
@@ -2321,6 +2702,14 @@
         ],
         "oasExtensions": ""
       },
+      "parameters": {},
+      "commonParameters": {
+        "query": [],
+        "body": [],
+        "cookie": [],
+        "header": []
+      },
+      "auth": {},
       "responses": [
         {
           "id": "104949666",
@@ -2384,28 +2773,45 @@
           "id": "01a17603-644e-75b5-86cc-e73b41fa1df8"
         }
       ],
-      "codeSamples": []
+      "codeSamples": [],
+      "projectId": 8625028,
+      "moduleId": 8255496,
+      "folderId": 91758701,
+      "ordering": 256,
+      "responsibleId": 0,
+      "commonResponseStatus": {},
+      "advancedSettings": {
+        "disabledSystemHeaders": {}
+      },
+      "customApiFields": {},
+      "oasExtensions": "",
+      "mockScript": {},
+      "createdAt": "2026-10-26T02:21:36.000Z",
+      "updatedAt": "2026-10-26T02:21:41.000Z",
+      "creatorId": 1547209,
+      "editorId": 1547209,
+      "creatorUserId": 1547209,
+      "editorUserId": 1547209,
+      "visibility": "INHERITED",
+      "securityScheme": {},
+      "callbacks": ""
     },
     {
       "id": 535765102,
       "name": "单步调试",
+      "type": "http",
+      "serverId": "",
+      "preProcessors": [],
+      "postProcessors": [],
+      "inheritPreProcessors": {},
+      "inheritPostProcessors": {},
+      "description": "支持的cmd列表：\n\n| cmd | 功能 |  前提条件  |\n| --- | --- | --- |\n| requestLand | 停机坪升起（无飞机）|  |\n| takeoffClosing | 停机坪下降 (无飞机) |  |\n| requestTakeoff | 停机坪升起松开起落架(有飞机)| |\n| requestLandClose | 归中并下降(有飞机) | |\n| armToHome | 机械臂移动至Home点 | 如果不在原点，先回到工作原点 |\n| armHomeToZero  | 机械臂从Home点推出至工作区原点 | 机械臂要在home点 |\n| armWorkToZero | 机械臂从工作区回到工作区原点 | 机械臂在工作区 |\n| armToBattery1| 机械臂移动至电池仓1号位 | 如果不在原点，先回到工作原点 |\n| armToBattery2 | 机械臂移动至电池仓2号位 | 如果不在原点，先回到工作原点|\n| armToBattery3 | 机械臂移动至电池仓3号位 | 如果不在原点，先回到工作原点|\n| armToUav | 机械臂移动至M400上方 | 如果不在原点，先回到工作原点|\n| jawGrabFromBattSlot |夹爪下探抓起电池仓的电池 | 机械臂已经移动至电池仓上方 |\n| jawReleaseToBattSlot  | 夹爪下探放下电池到电池仓| 机械臂已经移动至电池仓上方 |\n| jawGrabFromUav |夹爪下探抓起M400的电池 | 机械臂已经移动至无人机上方 |\n| jawReleaseToUav | 夹爪下探放下电池到M400 | 机械臂已经移动至无人机上方 |\n| jawUavPower | 对M400电池按键键短按接长按3秒，开关机 |机械臂已经移动至无人机上方 |\n| jawUavMatch | 对M400电池按键长按5秒，对频 | 如果不在原点，先回到工作原点|\n| liftUp | 停机坪升起状态 | |\n| center| 进行一次归中 | 停机坪要停在上方了 |\n| Propeller |M400进行一次收桨 | 执行\"进行一次归中\"结束才能执行 |\n| jawRelease | 释放夹爪 |   |\n| jawFixed| 紧闭夹爪 |    |\n```\n",
+      "operationId": "",
+      "sourceUrl": "",
       "method": "post",
       "path": "/api/stepDebug",
-      "status": "developing",
-      "folderId": 91758701,
-      "moduleId": 8255496,
-      "updatedAt": "2026-11-25T03:37:40Z",
-      "description": "支持的cmd列表：\n\n| cmd | 功能 |  前提条件  |\n| --- | --- | --- |\n| armToHome | 机械臂移动至Home点 | 如果不在原点，先回到工作原点 |\n| armHomeToZero  | 机械臂从Home点推出至工作区原点 | 机械臂要在home点 |\n| armWorkToZero | 机械臂从工作区回到工作区原点 | 机械臂在工作区 |\n| armToBattery1| 机械臂移动至电池仓1号位 | 如果不在原点，先回到工作原点 |\n| armToBattery2 | 机械臂移动至电池仓2号位 | 如果不在原点，先回到工作原点|\n| armToBattery3 | 机械臂移动至电池仓3号位 | 如果不在原点，先回到工作原点|\n| armToUav | 机械臂移动至M400上方 | 如果不在原点，先回到工作原点|\n| jawGrabFromBattSlot |夹爪下探抓起电池仓的电池 | 机械臂已经移动至电池仓上方 |\n| jawReleaseToBattSlot  | 夹爪下探放下电池到电池仓| 机械臂已经移动至电池仓上方 |\n| jawGrabFromUav |夹爪下探抓起M400的电池 | 机械臂已经移动至无人机上方 |\n| jawReleaseToUav | 夹爪下探放下电池到M400 | 机械臂已经移动至无人机上方 |\n| jawUavPower | 对M400电池按键键短按接长按3秒，开关机 |机械臂已经移动至无人机上方 |\n| jawUavMatch | 对M400电池按键长按5秒，对频 | 如果不在原点，先回到工作原点|\n| liftUp | 停机坪升起状态 | |\n| center| 进行一次归中 | 停机坪要停在上方了 |\n| Propeller |M400进行一次收桨 | 执行\"进行一次归中\"结束才能执行 |\n| jawRelease | 释放夹爪 |   |\n| jawFixed| 紧闭夹爪 |    |\n```\n",
-      "operationId": "",
       "tags": [],
-      "parameters": {},
-      "commonParameters": {
-        "query": [],
-        "body": [],
-        "cookie": [],
-        "header": []
-      },
-      "auth": {},
+      "status": "developing",
       "requestBody": {
         "type": "application/json",
         "parameters": [],
@@ -2443,6 +2849,14 @@
         ],
         "oasExtensions": ""
       },
+      "parameters": {},
+      "commonParameters": {
+        "query": [],
+        "body": [],
+        "cookie": [],
+        "header": []
+      },
+      "auth": {},
       "responses": [
         {
           "id": "153943367",
@@ -2490,28 +2904,45 @@
           "id": "01a1cd91-1555-768b-8bfd-dcae69c00f0b"
         }
       ],
-      "codeSamples": []
+      "codeSamples": [],
+      "projectId": 8625028,
+      "moduleId": 8255496,
+      "folderId": 91758701,
+      "ordering": 266,
+      "responsibleId": 0,
+      "commonResponseStatus": {},
+      "advancedSettings": {
+        "disabledSystemHeaders": {}
+      },
+      "customApiFields": {},
+      "oasExtensions": "",
+      "mockScript": {},
+      "createdAt": "2026-11-12T01:21:30.000Z",
+      "updatedAt": "2026-11-30T06:34:54.000Z",
+      "creatorId": 1547209,
+      "editorId": 1547209,
+      "creatorUserId": 1547209,
+      "editorUserId": 1547209,
+      "visibility": "SHARED",
+      "securityScheme": {},
+      "callbacks": ""
     },
     {
       "id": 535768033,
       "name": "点动调试",
-      "method": "post",
-      "path": "/api/jobDebug",
-      "status": "developing",
-      "folderId": 91758701,
-      "moduleId": 8255496,
-      "updatedAt": "2026-11-16T08:54:38Z",
+      "type": "http",
+      "serverId": "",
+      "preProcessors": [],
+      "postProcessors": [],
+      "inheritPreProcessors": {},
+      "inheritPostProcessors": {},
       "description": "# 点动模式涉及到更加详细的机械移动，每个轴的坐标请看  “批量获取轴坐标”\n命令列表解释如下：\n\n| 轴号 | 轴名称 | 方向解释 |  \n| --- | --- | --- | \n| 0  | 机械臂X轴 |  direction：-1-左移，1-右移(正向)  |  \n| 1  | 机械臂Y轴 |  direction：-1-后移，1-前移(正向)  |  \n| 2  | 机械臂Z轴 |  direction：-1-下移，1-上移(正向)  |  \n| 3  | 升降平台 |  direction：-1-下移，1-上移(正向)  |  \n| 4  | 归中X轴 |  direction：-1-向外，1-向内(正向)  | \n| 5 | 归中Y轴 | direction：-1-向外，1-向内(正向)  | \n| 6 | 收桨X轴 | direction：-1-向外，1-向内(正向)  | \n| 7 | 收桨Y轴 | direction：-1-向外，1-向内(正向)  | ",
       "operationId": "",
+      "sourceUrl": "",
+      "method": "post",
+      "path": "/api/jobDebug",
       "tags": [],
-      "parameters": {},
-      "commonParameters": {
-        "query": [],
-        "body": [],
-        "cookie": [],
-        "header": []
-      },
-      "auth": {},
+      "status": "developing",
       "requestBody": {
         "type": "application/json",
         "parameters": [],
@@ -2555,6 +2986,14 @@
         ],
         "oasExtensions": ""
       },
+      "parameters": {},
+      "commonParameters": {
+        "query": [],
+        "body": [],
+        "cookie": [],
+        "header": []
+      },
+      "auth": {},
       "responses": [
         {
           "id": "194659306",
@@ -2572,28 +3011,45 @@
         }
       ],
       "responseExamples": [],
-      "codeSamples": []
+      "codeSamples": [],
+      "projectId": 8625028,
+      "moduleId": 8255496,
+      "folderId": 91758701,
+      "ordering": 276,
+      "responsibleId": 0,
+      "commonResponseStatus": {},
+      "advancedSettings": {
+        "disabledSystemHeaders": {}
+      },
+      "customApiFields": {},
+      "oasExtensions": "",
+      "mockScript": {},
+      "createdAt": "2026-11-12T01:28:56.000Z",
+      "updatedAt": "2026-11-16T08:54:38.000Z",
+      "creatorId": 1547209,
+      "editorId": 1547209,
+      "creatorUserId": 1547209,
+      "editorUserId": 1547209,
+      "visibility": "INHERITED",
+      "securityScheme": {},
+      "callbacks": ""
     },
     {
       "id": 535859905,
       "name": "批量获取轴坐标",
-      "method": "get",
-      "path": "/api/getAxisPosition",
-      "status": "developing",
-      "folderId": 91758701,
-      "moduleId": 8255496,
-      "updatedAt": "2026-11-19T09:45:55Z",
+      "type": "http",
+      "serverId": "",
+      "preProcessors": [],
+      "postProcessors": [],
+      "inheritPreProcessors": {},
+      "inheritPostProcessors": {},
       "description": "",
       "operationId": "",
+      "sourceUrl": "",
+      "method": "get",
+      "path": "/api/getAxisPosition",
       "tags": [],
-      "parameters": {},
-      "commonParameters": {
-        "query": [],
-        "body": [],
-        "cookie": [],
-        "header": []
-      },
-      "auth": {},
+      "status": "developing",
       "requestBody": {
         "type": "none",
         "parameters": [],
@@ -2602,6 +3058,14 @@
         "examples": [],
         "oasExtensions": ""
       },
+      "parameters": {},
+      "commonParameters": {
+        "query": [],
+        "body": [],
+        "cookie": [],
+        "header": []
+      },
+      "auth": {},
       "responses": [
         {
           "id": "124608621",
@@ -2668,28 +3132,45 @@
           "id": "01a1e3cc-b630-73a1-a597-b86a6eb6d132"
         }
       ],
-      "codeSamples": []
+      "codeSamples": [],
+      "projectId": 8625028,
+      "moduleId": 8255496,
+      "folderId": 91758701,
+      "ordering": 286,
+      "responsibleId": 0,
+      "commonResponseStatus": {},
+      "advancedSettings": {
+        "disabledSystemHeaders": {}
+      },
+      "customApiFields": {},
+      "oasExtensions": "",
+      "mockScript": {},
+      "createdAt": "2026-11-12T03:07:38.000Z",
+      "updatedAt": "2026-11-19T09:45:55.000Z",
+      "creatorId": 1547209,
+      "editorId": 1547209,
+      "creatorUserId": 1547209,
+      "editorUserId": 1547209,
+      "visibility": "INHERITED",
+      "securityScheme": {},
+      "callbacks": ""
     },
     {
       "id": 537041253,
       "name": "获取系统参数",
-      "method": "get",
-      "path": "/api/getSystem",
-      "status": "developing",
-      "folderId": 91758701,
-      "moduleId": 8255496,
-      "updatedAt": "2026-11-16T03:48:51Z",
+      "type": "http",
+      "serverId": "",
+      "preProcessors": [],
+      "postProcessors": [],
+      "inheritPreProcessors": {},
+      "inheritPostProcessors": {},
       "description": "",
       "operationId": "",
+      "sourceUrl": "",
+      "method": "get",
+      "path": "/api/getSystem",
       "tags": [],
-      "parameters": {},
-      "commonParameters": {
-        "query": [],
-        "body": [],
-        "cookie": [],
-        "header": []
-      },
-      "auth": {},
+      "status": "developing",
       "requestBody": {
         "type": "none",
         "parameters": [],
@@ -2698,6 +3179,14 @@
         "examples": [],
         "oasExtensions": ""
       },
+      "parameters": {},
+      "commonParameters": {
+        "query": [],
+        "body": [],
+        "cookie": [],
+        "header": []
+      },
+      "auth": {},
       "responses": [
         {
           "id": "136444442",
@@ -2760,28 +3249,45 @@
           "id": "01a1e26d-5333-75f2-a3fd-6fc999066bcd"
         }
       ],
-      "codeSamples": []
+      "codeSamples": [],
+      "projectId": 8625028,
+      "moduleId": 8255496,
+      "folderId": 91758701,
+      "ordering": 296,
+      "responsibleId": 0,
+      "commonResponseStatus": {},
+      "advancedSettings": {
+        "disabledSystemHeaders": {}
+      },
+      "customApiFields": {},
+      "oasExtensions": "",
+      "mockScript": {},
+      "createdAt": "2026-11-16T03:36:18.000Z",
+      "updatedAt": "2026-11-16T03:48:51.000Z",
+      "creatorId": 1547209,
+      "editorId": 1547209,
+      "creatorUserId": 1547209,
+      "editorUserId": 1547209,
+      "visibility": "INHERITED",
+      "securityScheme": {},
+      "callbacks": ""
     },
     {
       "id": 537397913,
       "name": "清除错误码",
-      "method": "post",
-      "path": "/api/clearPlcErr",
-      "status": "developing",
-      "folderId": 91758701,
-      "moduleId": 8255496,
-      "updatedAt": "2026-11-19T08:36:04Z",
+      "type": "http",
+      "serverId": "",
+      "preProcessors": [],
+      "postProcessors": [],
+      "inheritPreProcessors": {},
+      "inheritPostProcessors": {},
       "description": "清除错误码，会有 10 个轴可以清理，默认10个轴全部清除，提供一个 “一键清除错误码” 按钮即可，传入直接  []",
       "operationId": "",
+      "sourceUrl": "",
+      "method": "post",
+      "path": "/api/clearPlcErr",
       "tags": [],
-      "parameters": {},
-      "commonParameters": {
-        "query": [],
-        "body": [],
-        "cookie": [],
-        "header": []
-      },
-      "auth": {},
+      "status": "developing",
       "requestBody": {
         "type": "application/json",
         "parameters": [],
@@ -2803,6 +3309,14 @@
         ],
         "oasExtensions": ""
       },
+      "parameters": {},
+      "commonParameters": {
+        "query": [],
+        "body": [],
+        "cookie": [],
+        "header": []
+      },
+      "auth": {},
       "responses": [
         {
           "id": "129645822",
@@ -2820,20 +3334,53 @@
         }
       ],
       "responseExamples": [],
-      "codeSamples": []
+      "codeSamples": [],
+      "projectId": 8625028,
+      "moduleId": 8255496,
+      "folderId": 91758701,
+      "ordering": 306,
+      "responsibleId": 0,
+      "commonResponseStatus": {},
+      "advancedSettings": {
+        "disabledSystemHeaders": {}
+      },
+      "customApiFields": {},
+      "oasExtensions": "",
+      "mockScript": {},
+      "createdAt": "2026-11-17T01:13:38.000Z",
+      "updatedAt": "2026-11-19T08:36:04.000Z",
+      "creatorId": 1547209,
+      "editorId": 1547209,
+      "creatorUserId": 1547209,
+      "editorUserId": 1547209,
+      "visibility": "INHERITED",
+      "securityScheme": {},
+      "callbacks": ""
     },
     {
       "id": 541095252,
       "name": "获取操作日志",
-      "method": "get",
-      "path": "/api/getActionLog",
-      "status": "developing",
-      "folderId": 91758701,
-      "moduleId": 8255496,
-      "updatedAt": "2026-11-25T07:48:29Z",
+      "type": "http",
+      "serverId": "",
+      "preProcessors": [],
+      "postProcessors": [],
+      "inheritPreProcessors": {},
+      "inheritPostProcessors": {},
       "description": "包含机巢操作、设置、调试的日志",
       "operationId": "",
+      "sourceUrl": "",
+      "method": "get",
+      "path": "/api/getActionLog",
       "tags": [],
+      "status": "developing",
+      "requestBody": {
+        "type": "none",
+        "parameters": [],
+        "required": true,
+        "mediaType": "",
+        "examples": [],
+        "oasExtensions": ""
+      },
       "parameters": {
         "query": [
           {
@@ -2885,14 +3432,6 @@
         "header": []
       },
       "auth": {},
-      "requestBody": {
-        "type": "none",
-        "parameters": [],
-        "required": true,
-        "mediaType": "",
-        "examples": [],
-        "oasExtensions": ""
-      },
       "responses": [
         {
           "id": "170756154",
@@ -2999,28 +3538,45 @@
           "id": "01a2117b-ddc8-7336-8f50-977136d9c414"
         }
       ],
-      "codeSamples": []
+      "codeSamples": [],
+      "projectId": 8625028,
+      "moduleId": 8255496,
+      "folderId": 91758701,
+      "ordering": 316,
+      "responsibleId": 0,
+      "commonResponseStatus": {},
+      "advancedSettings": {
+        "disabledSystemHeaders": {}
+      },
+      "customApiFields": {},
+      "oasExtensions": "",
+      "mockScript": {},
+      "createdAt": "2026-11-25T03:42:13.000Z",
+      "updatedAt": "2026-11-25T07:48:29.000Z",
+      "creatorId": 1547209,
+      "editorId": 1547209,
+      "creatorUserId": 1547209,
+      "editorUserId": 1547209,
+      "visibility": "INHERITED",
+      "securityScheme": {},
+      "callbacks": ""
     },
     {
       "id": 541900285,
       "name": "读取初始坐标",
-      "method": "get",
-      "path": "/api/getInitialPosition",
-      "status": "developing",
-      "folderId": 91758701,
-      "moduleId": 8255496,
-      "updatedAt": "2026-11-28T07:59:26Z",
+      "type": "http",
+      "serverId": "",
+      "preProcessors": [],
+      "postProcessors": [],
+      "inheritPreProcessors": {},
+      "inheritPostProcessors": {},
       "description": "\n目前支持的初始化坐标，后续如有增加，将会继续，相关信息需要从api接口获取\n\n| 名称列表 |  |\n| --- | --- |\n| 电池仓1号位机械臂X轴 |  |\n| 电池仓2号位机械臂X轴 | |\n| 电池仓3号位机械臂X轴 | |\n| 电池仓机械臂Y轴 |  |\n| 电池仓机械臂Z轴 |  |\n| M400机械臂X轴 |  |\n| M400机械臂Y轴 |  |\n| M400机械臂Z轴 |  |\n| M400机械臂Z轴 |  |\n| 机身按钮机械臂X轴 |  |\n| 机身按钮机械臂Y轴 |  |\n| 机身按钮机械臂Z轴 |  |\n| 机身按钮抬起等待机械臂Z轴 |  |\n| 底部工作区机械臂原点X轴 |  |\n| 底部工作区机械臂原点Y轴 |  |\n| 底部工作区机械臂原点Z轴 |  |\n| 机械臂Home点X轴 |  |\n| 机械臂Home点Y轴 |  |\n| 机械臂Home点Z轴 |  |\n| 升降平台底部工作区默认 |  |\n| 升降平台顶部工作区默认 |  |\n| 升降平台归中工作区默认 |  |\n| 升降平台收桨工作区默认 |  |\n| 归中杆原点X轴 |  |\n| 归中杆原点Y轴 |  |\n| 归中第一中间点X轴 | |\n| 归中第一中间点Y轴 |  |\n| 归中第二中间点X轴 |  |\n| 归中第二中间点Y轴 |  |\n| 归中终点X轴 |  |\n| 归中终点Y轴 |  |\n| 收桨原点X轴 |  | \n| 收桨原点Y轴 |  |\n| 仓门完全打开 |  |\n| 仓门完全关闭 |  |",
       "operationId": "",
+      "sourceUrl": "",
+      "method": "get",
+      "path": "/api/getInitialPosition",
       "tags": [],
-      "parameters": {},
-      "commonParameters": {
-        "query": [],
-        "body": [],
-        "cookie": [],
-        "header": []
-      },
-      "auth": {},
+      "status": "developing",
       "requestBody": {
         "type": "none",
         "parameters": [],
@@ -3029,6 +3585,14 @@
         "examples": [],
         "oasExtensions": ""
       },
+      "parameters": {},
+      "commonParameters": {
+        "query": [],
+        "body": [],
+        "cookie": [],
+        "header": []
+      },
+      "auth": {},
       "responses": [
         {
           "id": "168422000",
@@ -3107,28 +3671,45 @@
           "id": "01a22129-d2c8-7278-9a03-2382a26a6070"
         }
       ],
-      "codeSamples": []
+      "codeSamples": [],
+      "projectId": 8625028,
+      "moduleId": 8255496,
+      "folderId": 91758701,
+      "ordering": 326,
+      "responsibleId": 0,
+      "commonResponseStatus": {},
+      "advancedSettings": {
+        "disabledSystemHeaders": {}
+      },
+      "customApiFields": {},
+      "oasExtensions": "",
+      "mockScript": {},
+      "createdAt": "2026-11-26T09:58:11.000Z",
+      "updatedAt": "2026-11-28T07:59:26.000Z",
+      "creatorId": 1547209,
+      "editorId": 1547209,
+      "creatorUserId": 1547209,
+      "editorUserId": 1547209,
+      "visibility": "INHERITED",
+      "securityScheme": {},
+      "callbacks": ""
     },
     {
       "id": 541901417,
       "name": "写入初始坐标",
-      "method": "post",
-      "path": "/api/setInitialPosition",
-      "status": "developing",
-      "folderId": 91758701,
-      "moduleId": 8255496,
-      "updatedAt": "2026-11-28T08:01:46Z",
+      "type": "http",
+      "serverId": "",
+      "preProcessors": [],
+      "postProcessors": [],
+      "inheritPreProcessors": {},
+      "inheritPostProcessors": {},
       "description": "",
       "operationId": "",
+      "sourceUrl": "",
+      "method": "post",
+      "path": "/api/setInitialPosition",
       "tags": [],
-      "parameters": {},
-      "commonParameters": {
-        "query": [],
-        "body": [],
-        "cookie": [],
-        "header": []
-      },
-      "auth": {},
+      "status": "developing",
       "requestBody": {
         "type": "application/json",
         "parameters": [],
@@ -3164,6 +3745,14 @@
         ],
         "oasExtensions": ""
       },
+      "parameters": {},
+      "commonParameters": {
+        "query": [],
+        "body": [],
+        "cookie": [],
+        "header": []
+      },
+      "auth": {},
       "responses": [
         {
           "id": "150214148",
@@ -3203,7 +3792,28 @@
           "id": "01a2212c-2dea-7287-8065-e626178748e3"
         }
       ],
-      "codeSamples": []
+      "codeSamples": [],
+      "projectId": 8625028,
+      "moduleId": 8255496,
+      "folderId": 91758701,
+      "ordering": 336,
+      "responsibleId": 0,
+      "commonResponseStatus": {},
+      "advancedSettings": {
+        "disabledSystemHeaders": {}
+      },
+      "customApiFields": {},
+      "oasExtensions": "",
+      "mockScript": {},
+      "createdAt": "2026-11-26T09:59:45.000Z",
+      "updatedAt": "2026-11-28T08:01:46.000Z",
+      "creatorId": 1547209,
+      "editorId": 1547209,
+      "creatorUserId": 1547209,
+      "editorUserId": 1547209,
+      "visibility": "INHERITED",
+      "securityScheme": {},
+      "callbacks": ""
     }
   ]
 }

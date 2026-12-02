@@ -2,11 +2,13 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { ARM_POSES, type ArmMarker } from '@/composables/armRobot'
 
 /**
- * 场景几何、材质、坐标映射 1:1 移植自 docs/UI设计稿/机械臂4.html
+ * 场景几何、坐标映射沿用 docs/UI设计稿/机械臂4.html
  * （台面 9.1×6.5、白色作业垫、龙门架、电池仓、M400 停机坪、HOME / WORK ZERO 地标）
+ * 材质与灯光改为系统明亮主题：白色机台 + 雾蓝金属 + 蓝色发光件
  */
 
 interface Props {
@@ -43,9 +45,91 @@ const MAP_Z_MAX = 600
 const mapX = (value: number) => THREE.MathUtils.mapLinear(value, MAP_X_MIN, MAP_X_MAX, -2.25, 2.25)
 const mapDepth = (value: number) => THREE.MathUtils.mapLinear(value, MAP_Y_MIN, MAP_Y_MAX, -1.75, 1.75)
 const mapHeight = (value: number) => 0.25 + (Number(value) / MAP_Z_MAX) * 2.15
-const mapLift = (value: number) => 0.08 + (Number(value) / 260) * 0.65
+const mapLift = (value: number) => 0.01 + (Number(value) / 260) * 0.65
 
 const hostEl = ref<HTMLDivElement | null>(null)
+
+/* ---------------- 标签气泡 ---------------- */
+
+function roundRect(
+  painter: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+): void {
+  painter.beginPath()
+  painter.moveTo(x + r, y)
+  painter.arcTo(x + w, y, x + w, y + h, r)
+  painter.arcTo(x + w, y + h, x, y + h, r)
+  painter.arcTo(x, y + h, x, y, r)
+  painter.arcTo(x, y, x + w, y, r)
+  painter.closePath()
+}
+
+/** 白底胶囊 + 蓝色圆点 + 深蓝文字，对应设计稿的悬浮标注 */
+function makePillLabel(text: string, scale = 1, dotColor = '#2f7bff'): THREE.Sprite {
+  const ratio = Math.min(window.devicePixelRatio || 1, 2)
+  const fontSize = 40
+  const pillHeight = 76
+  const padX = 30
+  const dotRadius = 8
+  const gap = 15
+  const margin = 18
+  const font = `600 ${fontSize}px "Microsoft YaHei", "PingFang SC", system-ui, sans-serif`
+
+  const measure = document.createElement('canvas').getContext('2d')
+  if (measure) measure.font = font
+  const textWidth = measure ? measure.measureText(text).width : text.length * fontSize * 0.62
+  const pillWidth = padX * 2 + dotRadius * 2 + gap + textWidth
+  const canvasWidth = Math.round((pillWidth + margin * 2) * ratio)
+  const canvasHeight = Math.round((pillHeight + margin * 2) * ratio)
+
+  const canvas = document.createElement('canvas')
+  canvas.width = canvasWidth
+  canvas.height = canvasHeight
+  const painter = canvas.getContext('2d')
+  if (painter) {
+    painter.scale(ratio, ratio)
+    painter.shadowColor = 'rgba(31, 76, 146, 0.2)'
+    painter.shadowBlur = 12
+    painter.shadowOffsetY = 4
+    painter.fillStyle = 'rgba(255, 255, 255, 0.97)'
+    roundRect(painter, margin, margin, pillWidth, pillHeight, pillHeight / 2)
+    painter.fill()
+
+    painter.shadowColor = 'transparent'
+    painter.shadowBlur = 0
+    painter.shadowOffsetY = 0
+    painter.strokeStyle = 'rgba(140, 180, 240, 0.6)'
+    painter.lineWidth = 1.4
+    roundRect(painter, margin, margin, pillWidth, pillHeight, pillHeight / 2)
+    painter.stroke()
+
+    painter.fillStyle = dotColor
+    painter.beginPath()
+    painter.arc(margin + padX + dotRadius, margin + pillHeight / 2, dotRadius, 0, Math.PI * 2)
+    painter.fill()
+
+    painter.fillStyle = '#16294a'
+    painter.font = font
+    painter.textAlign = 'left'
+    painter.textBaseline = 'middle'
+    painter.fillText(text, margin + padX + dotRadius * 2 + gap, margin + pillHeight / 2 + 1)
+  }
+
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.colorSpace = THREE.SRGBColorSpace
+  texture.anisotropy = 4
+  const sprite = new THREE.Sprite(
+    new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false, depthWrite: false }),
+  )
+  const worldHeight = 0.36 * scale
+  sprite.scale.set((worldHeight * canvasWidth) / canvasHeight, worldHeight, 1)
+  sprite.renderOrder = 50
+  return sprite
+}
 
 interface SceneContext {
   renderer: THREE.WebGLRenderer
@@ -91,18 +175,23 @@ let ctx: SceneContext | null = null
 
 /* ---------------- 构建 ---------------- */
 function buildScene(host: HTMLDivElement): SceneContext {
-  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
+  const renderer = new THREE.WebGLRenderer({
+    antialias: true,
+    alpha: true,
+    powerPreference: 'high-performance',
+  })
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+  renderer.setClearAlpha(0)
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFSoftShadowMap
   renderer.outputColorSpace = THREE.SRGBColorSpace
   renderer.toneMapping = THREE.ACESFilmicToneMapping
-  renderer.toneMappingExposure = 1.08
+  renderer.toneMappingExposure = 1.24
   host.appendChild(renderer.domElement)
 
   const scene = new THREE.Scene()
-  scene.background = new THREE.Color(0x071014)
-  scene.fog = new THREE.Fog(0x071014, 15, 31)
+  /* 画布透明，背景交给 .stage 的浅蓝渐变；雾色与背景同色系，远景自然溶入 */
+  scene.fog = new THREE.Fog(0xe9f3ff, 18, 34)
 
   const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 80)
   camera.position.set(6.3, 5.5, 8.7)
@@ -118,9 +207,9 @@ function buildScene(host: HTMLDivElement): SceneContext {
   controls.minPolarAngle = 0.02
   controls.update()
 
-  scene.add(new THREE.HemisphereLight(0xc4ecff, 0x051114, 1.6))
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xcfe2f9, 1.85))
 
-  const key = new THREE.DirectionalLight(0xffffff, 2.65)
+  const key = new THREE.DirectionalLight(0xffffff, 2.35)
   key.position.set(4.5, 8.5, 5.2)
   key.castShadow = true
   key.shadow.mapSize.set(2048, 2048)
@@ -130,119 +219,148 @@ function buildScene(host: HTMLDivElement): SceneContext {
   key.shadow.camera.bottom = -8
   key.shadow.camera.near = 0.5
   key.shadow.camera.far = 28
-  key.shadow.bias = -0.00025
+  key.shadow.bias = -0.0004
+  key.shadow.normalBias = 0.02
   scene.add(key)
 
-  const fill = new THREE.DirectionalLight(0x4ae5d1, 1.25)
-  fill.position.set(-6, 4, -5)
+  const fill = new THREE.DirectionalLight(0xd8e9ff, 1.0)
+  fill.position.set(-6, 4.2, -5)
   scene.add(fill)
 
-  const rim = new THREE.PointLight(0x297dff, 26, 18, 2)
-  rim.position.set(0, 4.2, -5.2)
+  const rim = new THREE.DirectionalLight(0xffffff, 0.55)
+  rim.position.set(0, 3.4, -7)
   scene.add(rim)
 
   const M = {
-    table: new THREE.MeshStandardMaterial({ color: 0x1e5d46, roughness: 0.88, metalness: 0.04 }),
-    base: new THREE.MeshStandardMaterial({ color: 0x09191b, roughness: 0.9, metalness: 0.08 }),
-    paper: new THREE.MeshStandardMaterial({ color: 0xe7eee5, roughness: 0.7, metalness: 0 }),
-    alu: new THREE.MeshStandardMaterial({ color: 0xc0c9ce, roughness: 0.32, metalness: 0.58 }),
-    aluDark: new THREE.MeshStandardMaterial({ color: 0x657178, roughness: 0.4, metalness: 0.55 }),
-    black: new THREE.MeshStandardMaterial({ color: 0x151d22, roughness: 0.48, metalness: 0.38 }),
+    /* 机台：白色台面 + 浅蓝底座 */
+    table: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.74, metalness: 0.02 }),
+    base: new THREE.MeshStandardMaterial({ color: 0xdae8fb, roughness: 0.86, metalness: 0.05 }),
+    paper: new THREE.MeshStandardMaterial({ color: 0xf8fbff, roughness: 0.62, metalness: 0.02 }),
+    paperHalo: new THREE.MeshStandardMaterial({
+      color: 0xc3dbff,
+      emissive: 0x8db9ff,
+      emissiveIntensity: 0.12,
+      roughness: 0.5,
+      metalness: 0.05,
+    }),
+    /* 白色铝型材 / 浅蓝灰结构件 */
+    alu: new THREE.MeshStandardMaterial({ color: 0xf4f8ff, roughness: 0.34, metalness: 0.24 }),
+    aluDark: new THREE.MeshStandardMaterial({ color: 0xc9dcf6, roughness: 0.42, metalness: 0.22 }),
+    /* 深蓝黑：电机端盖、滑台、夹爪 */
+    black: new THREE.MeshStandardMaterial({ color: 0x22334f, roughness: 0.42, metalness: 0.46 }),
+    navy: new THREE.MeshStandardMaterial({ color: 0x2f4a72, roughness: 0.46, metalness: 0.34 }),
+    /* 蓝色发光件：作业垫描边、定位块 */
     warn: new THREE.MeshStandardMaterial({
-      color: 0xe2b347,
-      emissive: 0x3d2500,
-      emissiveIntensity: 0.24,
-      roughness: 0.42,
-      metalness: 0.24,
+      color: 0xa9cdfd,
+      emissive: 0x2f7bff,
+      emissiveIntensity: 0.22,
+      roughness: 0.36,
+      metalness: 0.18,
     }),
     battery: new THREE.MeshStandardMaterial({
-      color: 0x50b8ff,
-      emissive: 0x082946,
-      emissiveIntensity: 0.8,
-      roughness: 0.32,
-      metalness: 0.38,
+      color: 0x59b8ff,
+      emissive: 0x1f6bff,
+      emissiveIntensity: 0.55,
+      roughness: 0.24,
+      metalness: 0.26,
     }),
-    blueGlow: new THREE.MeshBasicMaterial({ color: 0x62d7ff, transparent: true, opacity: 0.58 }),
-    caution: new THREE.MeshBasicMaterial({ color: 0xffc857, transparent: true, opacity: 0.34 }),
+    blueGlow: new THREE.MeshBasicMaterial({ color: 0x4f9dff, transparent: true, opacity: 0.82 }),
   }
 
-  const box = (w: number, h: number, d: number, mat: THREE.Material, x = 0, y = 0, z = 0) => {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat)
+  const box = (
+    w: number,
+    h: number,
+    d: number,
+    mat: THREE.Material,
+    x = 0,
+    y = 0,
+    z = 0,
+    radius = 0,
+  ) => {
+    const geometry =
+      radius > 0
+        ? new RoundedBoxGeometry(w, h, d, 3, Math.min(radius, Math.min(w, h, d) / 2 - 0.001))
+        : new THREE.BoxGeometry(w, h, d)
+    const mesh = new THREE.Mesh(geometry, mat)
     mesh.position.set(x, y, z)
     mesh.castShadow = true
     mesh.receiveShadow = true
     return mesh
   }
 
-  const makeLabel = (text: string, color = '#cfeaf2', scale = 1) => {
-    const canvas = document.createElement('canvas')
-    canvas.width = 512
-    canvas.height = 128
-    const painter = canvas.getContext('2d')
-    if (painter) {
-      painter.clearRect(0, 0, canvas.width, canvas.height)
-      painter.font = '700 54px "Microsoft YaHei", "PingFang SC", system-ui, sans-serif'
-      painter.textAlign = 'center'
-      painter.textBaseline = 'middle'
-      painter.shadowColor = 'rgba(0,0,0,.88)'
-      painter.shadowBlur = 14
-      painter.shadowOffsetY = 2
-      painter.fillStyle = color
-      painter.fillText(text, 256, 66)
-    }
-    const texture = new THREE.CanvasTexture(canvas)
-    texture.colorSpace = THREE.SRGBColorSpace
-    texture.anisotropy = 4
-    const sprite = new THREE.Sprite(
-      new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false, depthWrite: false }),
-    )
-    sprite.scale.set(1.55 * scale, 0.388 * scale, 1)
-    sprite.renderOrder = 50
-    return sprite
-  }
+  const makeLabel = (text: string, scale = 1, dotColor = '#2f7bff') =>
+    makePillLabel(text, scale, dotColor)
 
   // ---------- 台面 ----------
-  const tableBase = box(9.6, 0.55, 7.0, M.base, 0, -0.35, 0)
+  const tableBase = box(9.6, 0.55, 7.0, M.base, 0, -0.34, 0, 0.16)
   tableBase.receiveShadow = true
   scene.add(tableBase)
 
-  const tableTop = box(9.1, 0.14, 6.5, M.table, 0, 0, 0)
+  const tableTop = box(9.1, 0.14, 6.5, M.table, 0, 0, 0, 0.06)
   tableTop.receiveShadow = true
   scene.add(tableTop)
 
-  const paper = box(4.3, 0.025, 3.35, M.paper, 0.15, 0.095, 0.25)
+  /* 台面下沿一圈蓝色发光边条，对应设计稿的灯带 */
+  const tableGlow = box(9.12, 0.035, 6.52, M.blueGlow, 0, -0.085, 0, 0.01)
+  tableGlow.castShadow = false
+  tableGlow.receiveShadow = false
+  scene.add(tableGlow)
+
+  const tableStripFront = box(9.3, 0.05, 0.06, M.blueGlow, 0, -0.42, 3.48, 0.02)
+  const tableStripBack = box(9.3, 0.05, 0.06, M.blueGlow, 0, -0.42, -3.48, 0.02)
+  const tableStripLeft = box(0.06, 0.05, 6.4, M.blueGlow, -4.78, -0.42, 0, 0.02)
+  const tableStripRight = box(0.06, 0.05, 6.4, M.blueGlow, 4.78, -0.42, 0, 0.02)
+  scene.add(tableStripFront, tableStripBack, tableStripLeft, tableStripRight)
+
+  const paperHalo = box(4.44, 0.02, 3.49, M.paperHalo, 0.15, 0.088, 0.25, 0.06)
+  paperHalo.castShadow = false
+  scene.add(paperHalo)
+
+  const paper = box(4.3, 0.03, 3.35, M.paper, 0.15, 0.102, 0.25, 0.05)
   paper.receiveShadow = true
   scene.add(paper)
 
-  const paperEdge = new THREE.LineSegments(
-    new THREE.EdgesGeometry(new THREE.BoxGeometry(4.3, 0.026, 3.35)),
-    new THREE.LineBasicMaterial({ color: 0xaacfc5, transparent: true, opacity: 0.34 }),
+  /* 机台底部的柔和接触阴影，避免白底上看起来「悬空」 */
+  const shadowCanvas = document.createElement('canvas')
+  shadowCanvas.width = 256
+  shadowCanvas.height = 256
+  const shadowPainter = shadowCanvas.getContext('2d')
+  if (shadowPainter) {
+    const gradient = shadowPainter.createRadialGradient(128, 128, 12, 128, 128, 128)
+    gradient.addColorStop(0, 'rgba(84, 121, 178, 0.34)')
+    gradient.addColorStop(0.56, 'rgba(84, 121, 178, 0.13)')
+    gradient.addColorStop(1, 'rgba(84, 121, 178, 0)')
+    shadowPainter.fillStyle = gradient
+    shadowPainter.fillRect(0, 0, 256, 256)
+  }
+  const shadowTexture = new THREE.CanvasTexture(shadowCanvas)
+  shadowTexture.colorSpace = THREE.SRGBColorSpace
+  const contactShadow = new THREE.Mesh(
+    new THREE.PlaneGeometry(11.6, 8.8),
+    new THREE.MeshBasicMaterial({ map: shadowTexture, transparent: true, depthWrite: false }),
   )
-  paperEdge.position.copy(paper.position)
-  scene.add(paperEdge)
-
-  const stripe1 = box(4.6, 0.012, 0.035, M.caution, 0.15, 0.114, -1.45)
-  const stripe2 = box(4.6, 0.012, 0.035, M.caution, 0.15, 0.114, 1.95)
-  const stripe3 = box(0.035, 0.012, 3.35, M.caution, -2.12, 0.114, 0.25)
-  const stripe4 = box(0.035, 0.012, 3.35, M.caution, 2.42, 0.114, 0.25)
-  stripe1.castShadow = stripe2.castShadow = stripe3.castShadow = stripe4.castShadow = false
-  scene.add(stripe1, stripe2, stripe3, stripe4)
-
-  const grid = new THREE.GridHelper(18, 36, 0x2a6b72, 0x173f45)
-  grid.position.y = -0.34
-  const gridMaterial = grid.material as THREE.Material
-  gridMaterial.transparent = true
-  gridMaterial.opacity = 0.18
-  scene.add(grid)
+  contactShadow.rotation.x = -Math.PI / 2
+  contactShadow.position.y = -0.66
+  scene.add(contactShadow)
 
   // ---------- 龙门架 ----------
   for (const x of [-2.35, 2.35]) {
-    scene.add(box(0.16, 0.18, 4.55, M.alu, x, BEAM_Y, 0))
-    scene.add(box(0.22, 0.055, 4.55, M.aluDark, x, BEAM_Y - 0.14, 0))
+    scene.add(box(0.16, 0.18, 4.55, M.alu, x, BEAM_Y, 0, 0.05))
+    scene.add(box(0.22, 0.055, 4.55, M.aluDark, x, BEAM_Y - 0.14, 0, 0.02))
+
+    /* 横梁下沿的蓝色灯带 */
+    const beamLight = box(0.06, 0.018, 4.3, M.blueGlow, x, BEAM_Y - 0.178, 0, 0.008)
+    beamLight.castShadow = false
+    scene.add(beamLight)
 
     for (const z of [-1.95, 1.95]) {
-      scene.add(box(0.17, BEAM_Y - 0.24, 0.17, M.aluDark, x, BEAM_Y / 2 - 0.02, z))
-      scene.add(box(0.42, 0.16, 0.44, M.black, x, 0.08, z))
+      scene.add(box(0.17, BEAM_Y - 0.24, 0.17, M.aluDark, x, BEAM_Y / 2 - 0.02, z, 0.04))
+      scene.add(box(0.42, 0.16, 0.44, M.black, x, 0.08, z, 0.05))
+
+      /* 立柱底座的蓝色发光面 */
+      const baseLight = box(0.3, 0.012, 0.32, M.blueGlow, x, 0.163, z)
+      baseLight.castShadow = false
+      scene.add(baseLight)
     }
 
     const motor = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.29, 22), M.black)
@@ -293,7 +411,7 @@ function buildScene(host: HTMLDivElement): SceneContext {
 
   const carriageLed = new THREE.Mesh(
     new THREE.SphereGeometry(0.035, 12, 12),
-    new THREE.MeshBasicMaterial({ color: 0x55ffe7 }),
+    new THREE.MeshBasicMaterial({ color: 0x2f7bff }),
   )
   carriageLed.position.set(0.17, 0.19, 0.22)
   carriage.add(carriageLed)
@@ -308,38 +426,39 @@ function buildScene(host: HTMLDivElement): SceneContext {
   scene.add(rail)
 
   // ---------- 电池仓 ----------
-  const slotDefs = [
-    { x: -340, y: 320, label: '电池仓 1' },
-    { x: 0, y: 320, label: '电池仓 2' },
-    { x: 340, y: 320, label: '电池仓 3' },
-  ]
+  const slotDefs = ARM_POSES.battery.map((pose, index) => ({
+    x: pose.x,
+    y: pose.y,
+    label: `电池仓 ${index + 1}`,
+  }))
   const slotBatteries: THREE.Mesh[] = []
 
   slotDefs.forEach((def, index) => {
     const group = new THREE.Group()
     group.position.set(mapX(def.x), 0.08, mapDepth(def.y))
 
-    group.add(box(1.02, 0.18, 0.84, M.aluDark, 0, 0.07, 0))
-    group.add(box(0.88, 0.06, 0.68, M.black, 0, 0.18, 0))
+    group.add(box(1.02, 0.18, 0.84, M.alu, 0, 0.07, 0, 0.07))
+    group.add(box(0.86, 0.07, 0.68, M.black, 0, 0.17, 0, 0.04))
+    group.add(box(0.72, 0.02, 0.56, M.navy, 0, 0.205, 0, 0.02))
 
-    const glow = new THREE.Mesh(new THREE.TorusGeometry(0.31, 0.012, 8, 32), M.blueGlow)
+    const glow = new THREE.Mesh(new THREE.TorusGeometry(0.31, 0.013, 8, 40), M.blueGlow)
     glow.rotation.x = -Math.PI / 2
-    glow.position.y = 0.23
+    glow.position.y = 0.235
     group.add(glow)
 
-    const battery = box(0.42, 0.22, 0.3, M.battery.clone(), 0, 0.33, 0)
+    const battery = box(0.42, 0.22, 0.3, M.battery.clone(), 0, 0.33, 0, 0.05)
     group.add(battery)
     slotBatteries[index] = battery
 
     const statusLed = new THREE.Mesh(
       new THREE.SphereGeometry(0.032, 12, 12),
-      new THREE.MeshBasicMaterial({ color: 0x7cffcf }),
+      new THREE.MeshBasicMaterial({ color: 0x14c78f }),
     )
     statusLed.position.set(0.18, 0.34, 0.18)
     group.add(statusLed)
 
-    const label = makeLabel(def.label, '#9defff', 0.82)
-    label.position.set(0, 0.93, 0)
+    const label = makeLabel(def.label, 0.8)
+    label.position.set(0, 0.95, 0)
     group.add(label)
 
     scene.add(group)
@@ -347,11 +466,13 @@ function buildScene(host: HTMLDivElement): SceneContext {
 
   // ---------- 升降平台 + M400 ----------
   const lift = new THREE.Group()
-  lift.position.set(0, mapLift(props.axes[3] ?? 0), mapDepth(ARM_POSES.uav.y))
+  lift.position.set(mapX(ARM_POSES.uav.x), mapLift(props.axes[3] ?? 0), mapDepth(ARM_POSES.uav.y))
   scene.add(lift)
 
-  lift.add(box(2.35, 0.18, 1.6, M.black, 0, 0.16, 0))
-  lift.add(box(2.08, 0.055, 1.35, M.aluDark, 0, 0.275, 0))
+  /* 白色平台 + 蓝色发光底沿 + 深蓝内衬 */
+  lift.add(box(2.48, 0.06, 1.73, M.blueGlow, 0, 0.1, 0, 0.03))
+  lift.add(box(2.35, 0.18, 1.6, M.alu, 0, 0.17, 0, 0.08))
+  lift.add(box(2.06, 0.05, 1.33, M.black, 0, 0.29, 0, 0.05))
 
   const centerPads = [
     box(0.09, 0.22, 0.98, M.warn, -0.88, 0.45, 0),
@@ -401,9 +522,9 @@ function buildScene(host: HTMLDivElement): SceneContext {
   drone.add(droneBattery)
 
   const droneLedMaterial = new THREE.MeshStandardMaterial({
-    color: 0x1affc1,
-    emissive: 0x14e8aa,
-    emissiveIntensity: 1.2,
+    color: 0x1fd18f,
+    emissive: 0x0f9c6b,
+    emissiveIntensity: 1.05,
     roughness: 0.25,
     metalness: 0.15,
   })
@@ -411,8 +532,8 @@ function buildScene(host: HTMLDivElement): SceneContext {
   droneLed.position.set(0.22, 0.1, 0.24)
   drone.add(droneLed)
 
-  const droneLabel = makeLabel('M400', '#a5f6ff', 1.05)
-  droneLabel.position.set(0, 1.0, 0)
+  const droneLabel = makeLabel('M400', 1)
+  droneLabel.position.set(0, 1.02, 0)
   drone.add(droneLabel)
 
   // ---------- 夹爪 ----------
@@ -452,11 +573,11 @@ function buildScene(host: HTMLDivElement): SceneContext {
     0.14,
     0.17,
     new THREE.MeshStandardMaterial({
-      color: 0x53c8ff,
-      emissive: 0x082946,
-      emissiveIntensity: 0.85,
-      roughness: 0.3,
-      metalness: 0.38,
+      color: 0x59b8ff,
+      emissive: 0x1f6bff,
+      emissiveIntensity: 0.5,
+      roughness: 0.26,
+      metalness: 0.3,
     }),
     0,
     -0.35,
@@ -465,27 +586,27 @@ function buildScene(host: HTMLDivElement): SceneContext {
   carried.visible = false
   tool.add(carried)
 
-  const toolLight = new THREE.PointLight(0x57ffe2, 0.7, 1.4, 2)
+  const toolLight = new THREE.PointLight(0x6fb2ff, 0.55, 1.6, 2)
   toolLight.position.set(0, -0.28, 0)
   tool.add(toolLight)
 
   // ---------- 地标 ----------
-  const addFloorRing = (x: number, z: number, color: number, text: string, labelColor: string) => {
+  const addFloorRing = (x: number, z: number, color: number, text: string, dotColor: string) => {
     const ring = new THREE.Mesh(
       new THREE.TorusGeometry(0.2, 0.012, 8, 36),
-      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.65 }),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.62 }),
     )
     ring.rotation.x = -Math.PI / 2
-    ring.position.set(x, 0.132, z)
+    ring.position.set(x, 0.14, z)
     scene.add(ring)
 
-    const label = makeLabel(text, labelColor, 0.68)
-    label.position.set(x, 0.48, z)
+    const label = makeLabel(text, 0.66, dotColor)
+    label.position.set(x, 0.5, z)
     scene.add(label)
   }
 
-  addFloorRing(mapX(ARM_POSES.home.x), mapDepth(ARM_POSES.home.y), 0xffc857, 'HOME', '#ffe3a6')
-  addFloorRing(mapX(ARM_POSES.zero.x), mapDepth(ARM_POSES.zero.y), 0x62a8ff, 'WORK ZERO', '#a8d5ff')
+  addFloorRing(mapX(ARM_POSES.home.x), mapDepth(ARM_POSES.home.y), 0x9db7d8, 'HOME', '#8fa8c8')
+  addFloorRing(mapX(ARM_POSES.zero.x), mapDepth(ARM_POSES.zero.y), 0x2f7bff, 'WORK ZERO', '#2f7bff')
 
   // ---------- 目标点位标记 ----------
   const targetGroup = new THREE.Group()
@@ -494,7 +615,7 @@ function buildScene(host: HTMLDivElement): SceneContext {
 
   const targetRing = new THREE.Mesh(
     new THREE.TorusGeometry(0.3, 0.025, 10, 48),
-    new THREE.MeshBasicMaterial({ color: 0x53ffda, transparent: true, opacity: 0.9, depthWrite: false }),
+    new THREE.MeshBasicMaterial({ color: 0x2f7bff, transparent: true, opacity: 0.9, depthWrite: false }),
   )
   targetRing.rotation.x = -Math.PI / 2
   targetRing.position.y = 0.02
@@ -502,7 +623,7 @@ function buildScene(host: HTMLDivElement): SceneContext {
 
   const targetBeam = new THREE.Mesh(
     new THREE.CylinderGeometry(0.008, 0.008, 2.5, 8),
-    new THREE.MeshBasicMaterial({ color: 0x53ffda, transparent: true, opacity: 0.35, depthWrite: false }),
+    new THREE.MeshBasicMaterial({ color: 0x2f7bff, transparent: true, opacity: 0.35, depthWrite: false }),
   )
   targetBeam.position.y = 1.25
   targetGroup.add(targetBeam)
@@ -610,11 +731,11 @@ function syncScene(dt: number): void {
     c.flashUntil = Math.max(c.flashUntil, now + 180)
   }
   c.droneLed.emissiveIntensity = flashing
-    ? 2 + Math.abs(Math.sin(now * 0.026)) * 3.2
+    ? 1.6 + Math.abs(Math.sin(now * 0.026)) * 2.4
     : props.uavOn
-      ? 1.9
-      : 0.55
-  c.droneLed.color.set(props.uavOn ? 0x1affc1 : 0x2b6b5c)
+      ? 1.5
+      : 0.4
+  c.droneLed.color.set(props.uavOn ? 0x1fd18f : 0x9fb2c8)
 
   if (props.target) {
     c.targetGroup.visible = true
@@ -636,6 +757,14 @@ function rebuildMarkers(): void {
     c.markerGroup.remove(child)
     const mesh = child as THREE.Mesh
     mesh.geometry?.dispose()
+    const material = mesh.material as THREE.Material | THREE.Material[] | undefined
+    if (Array.isArray(material)) {
+      material.forEach((item) => item.dispose())
+    } else if (material) {
+      const spriteMaterial = material as THREE.SpriteMaterial
+      spriteMaterial.map?.dispose()
+      spriteMaterial.dispose()
+    }
   }
 
   const active = props.markers.filter((marker) => marker.active)
@@ -643,48 +772,23 @@ function rebuildMarkers(): void {
     const ring = new THREE.Mesh(
       new THREE.RingGeometry(0.3, 0.39, 40),
       new THREE.MeshBasicMaterial({
-        color: 0xff9d2e,
+        color: 0xf59e0b,
         transparent: true,
-        opacity: 0.9,
+        opacity: 0.8,
         side: THREE.DoubleSide,
         depthTest: false,
         depthWrite: false,
       }),
     )
     ring.rotation.x = -Math.PI / 2
-    ring.position.set(mapX(marker.x), 0.3, mapDepth(marker.y))
+    ring.position.set(mapX(marker.x), 0.32, mapDepth(marker.y))
     ring.renderOrder = 55
     c.markerGroup.add(ring)
 
-    const label = makeMarkerLabel(marker.name)
-    label.position.set(mapX(marker.x), 0.62, mapDepth(marker.y))
+    const label = makePillLabel(marker.name, 0.84, '#f59e0b')
+    label.position.set(mapX(marker.x), 0.64, mapDepth(marker.y))
     c.markerGroup.add(label)
   }
-}
-
-function makeMarkerLabel(text: string): THREE.Sprite {
-  const canvas = document.createElement('canvas')
-  canvas.width = 512
-  canvas.height = 128
-  const painter = canvas.getContext('2d')
-  if (painter) {
-    painter.clearRect(0, 0, canvas.width, canvas.height)
-    painter.font = '700 48px "Microsoft YaHei", "PingFang SC", system-ui, sans-serif'
-    painter.textAlign = 'center'
-    painter.textBaseline = 'middle'
-    painter.shadowColor = 'rgba(0,0,0,.88)'
-    painter.shadowBlur = 12
-    painter.fillStyle = '#ffc46b'
-    painter.fillText(text, 256, 66)
-  }
-  const texture = new THREE.CanvasTexture(canvas)
-  texture.colorSpace = THREE.SRGBColorSpace
-  const sprite = new THREE.Sprite(
-    new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false, depthWrite: false }),
-  )
-  sprite.scale.set(1.4, 0.35, 1)
-  sprite.renderOrder = 60
-  return sprite
 }
 
 /* ---------------- 视角 ---------------- */

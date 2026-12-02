@@ -53,6 +53,8 @@ New-Item -ItemType Junction -Path C:\nvm4w\nodejs -Target D:\nvm\v22.23.4
 | `/config/mqtt` | MQTT 接入 | Broker 连接、协议/QoS、身份认证、SSL 双向证书与发布前校验 |
 | `/config/camera` | 摄像头 | 视频通道、视频启停、推流配置与 RTSP 地址 |
 | `/debug` | 调试诊断 | 三个工作区：**模块调试**（13 个模块 / 组合模块、位置预设、速度与模式、执行与停止、24 路信号矩阵、日志过滤）、**寄存器读写**、**系统与诊断** |
+| `/system` | 系统维护 | 设备编号、当前固件版本、上报间隔、重启软件 / 工控机 |
+| `/system/firmware` | 固件升级 | 升级包选择与本地 SHA-256 预检、设备状态检查、版本回读 |
 
 设计语言（v4 · FlowHub）：浅蓝渐变背景 + 悬浮玻璃侧栏 + 18px 圆角白卡，页面统一大标题、面包屑、
 日期 / 设备胶囊与全局急停；蓝色数据可视化（KPI、进度条、流程条），语义化状态色；顶栏内置 ⌘K 页面搜索。
@@ -67,8 +69,8 @@ New-Item -ItemType Junction -Path C:\nvm4w\nodejs -Target D:\nvm\v22.23.4
 ```
 src/
 ├─ api/
-│  ├─ types.ts        # 16 个接口的请求/响应类型
-│  ├─ client.ts       # fetch 封装：baseURL、2.5s 超时、错误归一、自动降级
+│  ├─ types.ts        # 业务接口的请求/响应类型
+│  ├─ client.ts       # fetch 封装：baseURL、8000ms 超时、错误归一
 │  ├─ endpoints.ts    # 类型化接口方法（唯一的数据出口）
 │  └─ mock.ts         # 无后端时的演示数据
 ├─ components/        # AppIcon / AppSidebar / AppHeader / PageHeader / AppToast / AppConfirm / NestSchematic
@@ -82,22 +84,27 @@ src/
 
 ## 接口对接
 
-工程已按 Apifox 文档实现全部 16 个接口的调用，**默认指向真实设备**，无后端时自动退回演示数据。
+工程按 Apifox 文档对接机巢设备接口，**默认指向真实设备**。当前 Apifox 共 24 个业务接口，前端已调用其中 23 个；`GET /api/getActionLog` 尚未接入。
 
 | 模块 | 接口 |
 | --- | --- |
 | 运行状态 | `GET /api/getRunStatus`、`GET /api/getPlcErr` |
 | 设备控制 | `POST /api/functionDebug` |
-| PLC | `POST /api/getPlc`、`POST /api/savePlc` |
-| MQTT | `GET /api/getMqtt`、`POST /api/setMqtt`、`POST /api/uploadCert`；设备 ID 由 `GET /api/getSystem` 提供 |
+| PLC | `GET /api/getPlc`、`POST /api/setPlc` |
+| MQTT | `GET /api/getMqtt`、`POST /api/setMqtt`、`POST /api/uploadCert`；设备 ID 优先取 `GET /api/getMqtt` 的 `data.deviceId`，并兼容 `GET /api/getSystem` |
 | 摄像头 | `GET /api/getCamera`（读取配置）、`POST /api/setCamera`（推流启停配置）、`POST /api/startStream`（启动视频）、`POST /api/stopStream`（停止视频） |
-| 调试 | `POST /api/testRead`、`POST /api/testWrite`、`POST /api/setSystem`、`POST /api/reboot` |
+| 系统 | `GET /api/getSystem`（设备编号 / 固件版本）、`POST /api/setSystem`、`POST /api/reboot` |
+| 调试 | `POST /api/testRead`、`POST /api/testWrite`、`POST /api/functionDebug`、`POST /api/stepDebug`、`POST /api/jobDebug`、`GET /api/getAxisPosition`、`GET /api/getInitialPosition`、`POST /api/setInitialPosition` |
+| 错误码 | `GET /api/getPlcErr`、`POST /api/clearPlcErr` |
+| 日志 | `GET /api/getActionLog`（Apifox 已定义，前端暂未接入） |
+
+> Apifox 当前 24 个接口中没有固件上传或升级下发接口。固件升级页已完成选包、本地校验和升级前置检查，升级执行按钮会在接口补齐后开放，当前不会向设备写入数据。
 
 配置方式（`vite.config.ts` 已内置代理，避免跨域）：
 
 ```bash
 # .env.local
-VITE_API_TARGET=http://192.168.12.1:7810   # 机巢设备地址，默认值同左
+VITE_API_TARGET=http://117.140.203.9:8970  # 机巢设备地址，默认值同左
 VITE_API_BASE=                              # 同源代理时留空
 VITE_CAMERA_MOCK=1                         # 摄像头接口使用演示数据（无设备时）
 ```

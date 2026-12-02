@@ -46,7 +46,13 @@ const routes: RouteRecordRaw[] = [
         path: 'debug/module',
         name: 'debug-module',
         component: () => import('@/views/DebugView.vue'),
-        meta: { title: '单步调试', compact: true },
+        meta: { title: '机械臂调试', compact: true },
+      },
+      {
+        path: 'debug/errors',
+        name: 'debug-errors',
+        component: () => import('@/views/ErrorCodeView.vue'),
+        meta: { title: '错误码' },
       },
       {
         /* 点动调试已并入调试台页签，旧地址自动跳转 */
@@ -64,7 +70,13 @@ const routes: RouteRecordRaw[] = [
         path: 'system',
         name: 'system',
         component: () => import('@/views/SystemView.vue'),
-        meta: { title: '系统服务' },
+        meta: { title: '系统维护' },
+      },
+      {
+        path: 'system/firmware',
+        name: 'system-firmware',
+        component: () => import('@/views/FirmwareUpgradeView.vue'),
+        meta: { title: '固件升级' },
       },
 
       /* 不在新版侧栏展示、但保留直达入口的页面 */

@@ -107,7 +107,7 @@ async function loadAll(): Promise<void> {
         fetchSystem().catch(() => null),
       ])
       mqtt.value = mqttConfig
-      deviceId.value = systemInfo?.deviceId ?? ''
+      deviceId.value = mqttConfig.deviceId || systemInfo?.deviceId || ''
     }
   } catch (error) {
     toast.apiError('读取配置失败', error, '请检查设备连接')

@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
+import { RouterLink } from 'vue-router'
 import AppConfirm from '@/components/AppConfirm.vue'
 import AppIcon from '@/components/AppIcon.vue'
-import { reboot, setSystem } from '@/api/endpoints'
+import { fetchSystem, reboot, setSystem } from '@/api/endpoints'
+import type { SystemInfo } from '@/api/types'
 import { useToast } from '@/composables/toast'
 import { useNestStore } from '@/stores/nest'
 
@@ -11,19 +13,17 @@ type PendingKind = 'rebootSoft' | 'rebootSys' | null
 const toast = useToast()
 const nestStore = useNestStore()
 
+const systemInfo = ref<SystemInfo | null>(null)
+const loadingSystem = ref(false)
+const systemError = ref('')
 const reportInterval = ref(30)
 const savingSystem = ref(false)
 const pending = ref<PendingKind>(null)
 const busyConfirm = ref(false)
 
-const axisRows = computed(() =>
-  nestStore.plcErrors.map((axis) => {
-    const codes = [axis.axisPowerErr, axis.axisStatusErr, axis.servoErrorErr, axis.servoAxisErr]
-    return { ...axis, codes, failed: codes.some((code) => code && code !== '0') }
-  }),
-)
-
-const faultCount = computed(() => axisRows.value.filter((row) => row.failed).length)
+const online = computed(() => nestStore.mode === 'live')
+const deviceId = computed(() => systemInfo.value?.deviceId || '未读取')
+const firmwareVersion = computed(() => systemInfo.value?.ver || '未读取')
 
 const confirmMeta = computed(() => {
   switch (pending.value) {
@@ -47,6 +47,20 @@ const confirmMeta = computed(() => {
       return { title: '', message: '', detail: '', confirmText: '确认', danger: false }
   }
 })
+
+async function loadSystem(notify = false): Promise<void> {
+  loadingSystem.value = true
+  systemError.value = ''
+  try {
+    systemInfo.value = await fetchSystem()
+    if (notify) toast.success('系统信息已刷新', systemInfo.value.deviceId || '已读取设备信息')
+  } catch (error) {
+    systemError.value = error instanceof Error ? error.message : '读取系统信息失败'
+    if (notify) toast.apiError('刷新系统信息失败', error)
+  } finally {
+    loadingSystem.value = false
+  }
+}
 
 async function handleSaveSystem(): Promise<void> {
   if (reportInterval.value < 5 || reportInterval.value > 3600) {
@@ -82,6 +96,10 @@ async function confirmRun(): Promise<void> {
     pending.value = null
   }
 }
+
+onMounted(() => {
+  void loadSystem()
+})
 </script>
 
 <template>
@@ -89,51 +107,55 @@ async function confirmRun(): Promise<void> {
     <article class="panel">
       <header class="panel__head">
         <div>
-          <h2 class="panel__title">伺服轴诊断</h2>
-          <p class="panel__sub">6 轴 × 4 类错误码 · 0 表示正常</p>
+          <h2 class="panel__title">系统信息</h2>
+          <p class="panel__sub">设备身份与当前固件版本</p>
         </div>
         <div class="head-tags">
-          <span class="tag" :class="faultCount ? 'tag--danger' : 'tag--success'">
-            {{ faultCount ? `${faultCount} 轴异常` : '全部正常' }}
+          <span class="tag" :class="online ? 'tag--success' : 'tag--warning'">
+            <span class="dot" :class="online ? 'dot--live' : 'dot--warn'" />
+            {{ online ? '设备在线' : '设备离线' }}
           </span>
+          <button class="btn btn--sm" type="button" :disabled="loadingSystem" @click="loadSystem(true)">
+            <AppIcon name="refresh" :size="13" :class="{ spin: loadingSystem }" />
+            刷新
+          </button>
         </div>
       </header>
 
-      <div class="table-wrap">
-        <table class="table">
-          <thead>
-            <tr>
-              <th>轴号</th>
-              <th>轴名称</th>
-              <th>使能错误</th>
-              <th>状态错误</th>
-              <th>伺服错误</th>
-              <th>伺服轴错误</th>
-              <th>状态</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="axis in axisRows" :key="axis.id">
-              <td class="mono dim">{{ String(axis.id).padStart(2, '0') }}</td>
-              <td>{{ axis.name }}</td>
-              <td v-for="(code, index) in axis.codes" :key="index" class="mono" :class="{ 'is-bad': code !== '0' }">
-                {{ code }}
-              </td>
-              <td>
-                <span class="tag" :class="axis.failed ? 'tag--danger' : 'tag--success'">
-                  {{ axis.failed ? '异常' : '正常' }}
-                </span>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+      <div class="panel__body identity">
+        <div class="identity__device">
+          <span class="identity__icon">
+            <AppIcon name="server" :size="22" />
+          </span>
+          <div class="identity__text">
+            <span class="identity__label">机巢设备编号</span>
+            <strong class="identity__value mono">{{ deviceId }}</strong>
+            <small class="mono">GET /api/getSystem</small>
+          </div>
+        </div>
+
+        <div class="identity__firmware">
+          <div>
+            <span class="identity__label">当前固件版本</span>
+            <strong class="identity__version mono">{{ firmwareVersion }}</strong>
+          </div>
+          <RouterLink class="btn btn--primary btn--sm" :to="{ name: 'system-firmware' }">
+            <AppIcon name="upload" :size="13" />
+            固件升级
+          </RouterLink>
+        </div>
       </div>
+
+      <p v-if="systemError" class="identity__error" role="status">
+        <AppIcon name="alert" :size="13" />
+        {{ systemError }}
+      </p>
     </article>
 
     <article class="panel">
       <header class="panel__head">
         <div>
-          <h2 class="panel__title">系统运维</h2>
+          <h2 class="panel__title">系统维护</h2>
           <p class="panel__sub">上报频率与运行控制</p>
         </div>
         <span class="tag tag--muted mono">setSystem / reboot</span>
@@ -144,6 +166,7 @@ async function confirmRun(): Promise<void> {
           <div class="system__info">
             <strong>数据上报间隔</strong>
             <p>传感器与机巢状态定时上传的时间间隔，单位为秒</p>
+            <small class="system__hint">接口仅支持写入，不返回当前值；首次进入显示默认 30 秒</small>
           </div>
           <div class="system__control">
             <input
@@ -170,6 +193,17 @@ async function confirmRun(): Promise<void> {
             <AppIcon name="power" :size="13" />
             重启软件
           </button>
+        </div>
+
+        <div class="system__row">
+          <div class="system__info">
+            <strong>PLC 轴错误码</strong>
+            <p>轴使能、状态、伺服与伺服轴错误已迁移到独立诊断页</p>
+          </div>
+          <RouterLink class="btn" :to="{ name: 'debug-errors' }">
+            <AppIcon name="alert" :size="13" />
+            查看错误码
+          </RouterLink>
         </div>
 
         <div class="system__row system__row--danger">
@@ -212,12 +246,89 @@ async function confirmRun(): Promise<void> {
   gap: 8px;
 }
 
-.dim {
-  color: var(--text-4);
+.identity {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 22px;
 }
 
-.is-bad {
-  color: var(--danger);
+.identity__device {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.identity__icon {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  flex: 0 0 46px;
+  border-radius: 13px;
+  color: var(--primary);
+  background: var(--primary-weak);
+  border: 1px solid color-mix(in srgb, var(--primary) 16%, transparent);
+}
+
+.identity__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.identity__label {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.identity__value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-md);
+  font-weight: 750;
+  color: var(--text);
+}
+
+.identity__text small {
+  color: var(--text-4);
+  font-size: 10px;
+}
+
+.identity__firmware {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding-left: 22px;
+  border-left: 1px solid var(--border);
+}
+
+.identity__firmware > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.identity__version {
+  font-size: var(--fs-xl);
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--text);
+}
+
+.identity__error {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 22px 16px;
+  padding: 9px 11px;
+  border-radius: var(--radius-sm);
+  color: var(--warning);
+  background: var(--warning-weak);
+  font-size: var(--fs-xs);
 }
 
 .system {
@@ -251,6 +362,13 @@ async function confirmRun(): Promise<void> {
   margin-top: 2px;
 }
 
+.system__hint {
+  display: block;
+  margin-top: 4px;
+  color: var(--text-4);
+  font-size: 10px;
+}
+
 .system__control {
   display: flex;
   align-items: center;
@@ -273,5 +391,21 @@ async function confirmRun(): Promise<void> {
   border-top: 1px solid color-mix(in srgb, var(--danger) 22%, transparent);
   border-bottom: none;
   border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+}
+
+@media (max-width: 760px) {
+  .identity {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .identity__firmware {
+    width: 100%;
+    justify-content: space-between;
+    padding: 16px 0 0;
+    border-top: 1px solid var(--border);
+    border-left: 0;
+  }
 }
 </style>

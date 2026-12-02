@@ -57,6 +57,7 @@ const CERT_FIELDS: Record<CertKind, keyof CertConfig> = {
 }
 
 const DEMO_CONFIG: MqttConfig = {
+  deviceId: 'JBYUAD-8AF33CB25E899',
   host: [
     { num: 0, text: 'mqtts://', isSelected: 1 },
     { num: 1, text: 'mqtt://', isSelected: 0 },
@@ -161,6 +162,7 @@ function normalizeConfig(rawValue: unknown): MqttConfig {
   const sslEnable = toNumber(raw.sslEnable ?? sslRecord.enable, 0) === 1 ? 1 : 0
 
   return {
+    deviceId: typeof raw.deviceId === 'string' ? raw.deviceId : '',
     host: normalizeOptions(raw.host, DEFAULT_HOST),
     addr: typeof raw.addr === 'string' ? raw.addr : '',
     port: toNumber(raw.port, 1883),
@@ -538,7 +540,7 @@ async function loadConfig(): Promise<void> {
     ])
     const next = normalizeConfig(mqttConfig)
     config.value = next
-    deviceId.value = systemInfo?.deviceId ?? ''
+    deviceId.value = next.deviceId || systemInfo?.deviceId || ''
     original.value = cloneConfig(next)
     usingDemo.value = false
       setMqttDemoMode(false)
