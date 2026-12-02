@@ -3,12 +3,15 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
+import { CSS2DObject, CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js'
 import { ARM_POSES, type ArmMarker } from '@/composables/armRobot'
 
 /**
- * 场景几何、坐标映射沿用 docs/UI设计稿/机械臂4.html
- * （台面 9.1×6.5、白色作业垫、龙门架、电池仓、M400 停机坪、HOME / WORK ZERO 地标）
- * 材质与灯光改为系统明亮主题：白色机台 + 雾蓝金属 + 蓝色发光件
+ * 场景按 docs/UI设计稿/机械臂终版.html 一比一复刻：
+ * 世界单位 = 1mm，业务坐标 x → 世界 x、y → 世界 z、z × 0.68 → 世界 y。
+ * 白色机台 + 浅蓝网格台面、白色铝型材龙门架、深蓝电池仓托盘、
+ * M400 停机坪、HOME / WORK ZERO 地标与白底蓝字胶囊标签。
  */
 
 interface Props {
@@ -24,139 +27,98 @@ interface Props {
   uavOn: boolean
   matching: boolean
   pressing: boolean
+  /** 停机坪上是否停着无人机 */
+  hasUav?: boolean
   markers?: ArmMarker[]
   target?: { x: number; y: number } | null
 }
 
 const props = withDefaults(defineProps<Props>(), {
+  hasUav: true,
   markers: () => [],
   target: null,
 })
 
-type SceneView = 'iso' | 'top' | 'front'
+const emit = defineEmits<{ (event: 'label-click', cmd: string): void }>()
 
-const BEAM_Y = 2.72
-const MAP_X_MIN = -500
-const MAP_X_MAX = 500
-const MAP_Y_MIN = -500
-const MAP_Y_MAX = 500
-const MAP_Z_MAX = 600
+type SceneView = 'iso' | 'top' | 'front' | 'side'
 
-const mapX = (value: number) => THREE.MathUtils.mapLinear(value, MAP_X_MIN, MAP_X_MAX, -2.25, 2.25)
-const mapDepth = (value: number) => THREE.MathUtils.mapLinear(value, MAP_Y_MIN, MAP_Y_MAX, -1.75, 1.75)
-const mapHeight = (value: number) => 0.25 + (Number(value) / MAP_Z_MAX) * 2.15
-const mapLift = (value: number) => 0.01 + (Number(value) / 260) * 0.65
+/** 龙门架横梁中心高度 */
+const BEAM_Y = 460
+/** 立柱所在的 X / Z */
+const POST_X = 600
+const POST_Z = 540
+/** 台面尺寸 */
+const TABLE_W = 1560
+const TABLE_D = 1300
+/** 机械臂 Z 轴（0~600）→ 世界高度 */
+const Z_SCALE = 0.68
+const RAIL_LEN = POST_Z * 2 + 60
+const BEAM_LEN = POST_X * 2 + 40
 
-const hostEl = ref<HTMLDivElement | null>(null)
+const mapX = (value: number) => Number(value)
+const mapDepth = (value: number) => Number(value)
+const mapHeight = (value: number) => Number(value) * Z_SCALE
+const mapLift = (value: number) => Math.max(0, Number(value))
+
+const hostElRef = ref<HTMLDivElement | null>(null)
 
 /* ---------------- 标签气泡 ---------------- */
 
-function roundRect(
-  painter: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  r: number,
-): void {
-  painter.beginPath()
-  painter.moveTo(x + r, y)
-  painter.arcTo(x + w, y, x + w, y + h, r)
-  painter.arcTo(x + w, y + h, x, y + h, r)
-  painter.arcTo(x, y + h, x, y, r)
-  painter.arcTo(x, y, x + w, y, r)
-  painter.closePath()
+function makeLabel(text: string, cmd?: string): CSS2DObject {
+  const el = document.createElement('div')
+  el.className = 'arm-label'
+  el.textContent = text
+  if (cmd) {
+    el.title = `发送 ${cmd}`
+    el.addEventListener('click', (event) => {
+      event.stopPropagation()
+      emit('label-click', cmd)
+    })
+  }
+  return new CSS2DObject(el)
 }
 
-/** 白底胶囊 + 蓝色圆点 + 深蓝文字，对应设计稿的悬浮标注 */
-function makePillLabel(text: string, scale = 1, dotColor = '#2f7bff'): THREE.Sprite {
-  const ratio = Math.min(window.devicePixelRatio || 1, 2)
-  const fontSize = 40
-  const pillHeight = 76
-  const padX = 30
-  const dotRadius = 8
-  const gap = 15
-  const margin = 18
-  const font = `600 ${fontSize}px "Microsoft YaHei", "PingFang SC", system-ui, sans-serif`
-
-  const measure = document.createElement('canvas').getContext('2d')
-  if (measure) measure.font = font
-  const textWidth = measure ? measure.measureText(text).width : text.length * fontSize * 0.62
-  const pillWidth = padX * 2 + dotRadius * 2 + gap + textWidth
-  const canvasWidth = Math.round((pillWidth + margin * 2) * ratio)
-  const canvasHeight = Math.round((pillHeight + margin * 2) * ratio)
-
-  const canvas = document.createElement('canvas')
-  canvas.width = canvasWidth
-  canvas.height = canvasHeight
-  const painter = canvas.getContext('2d')
-  if (painter) {
-    painter.scale(ratio, ratio)
-    painter.shadowColor = 'rgba(31, 76, 146, 0.2)'
-    painter.shadowBlur = 12
-    painter.shadowOffsetY = 4
-    painter.fillStyle = 'rgba(255, 255, 255, 0.97)'
-    roundRect(painter, margin, margin, pillWidth, pillHeight, pillHeight / 2)
-    painter.fill()
-
-    painter.shadowColor = 'transparent'
-    painter.shadowBlur = 0
-    painter.shadowOffsetY = 0
-    painter.strokeStyle = 'rgba(140, 180, 240, 0.6)'
-    painter.lineWidth = 1.4
-    roundRect(painter, margin, margin, pillWidth, pillHeight, pillHeight / 2)
-    painter.stroke()
-
-    painter.fillStyle = dotColor
-    painter.beginPath()
-    painter.arc(margin + padX + dotRadius, margin + pillHeight / 2, dotRadius, 0, Math.PI * 2)
-    painter.fill()
-
-    painter.fillStyle = '#16294a'
-    painter.font = font
-    painter.textAlign = 'left'
-    painter.textBaseline = 'middle'
-    painter.fillText(text, margin + padX + dotRadius * 2 + gap, margin + pillHeight / 2 + 1)
-  }
-
-  const texture = new THREE.CanvasTexture(canvas)
-  texture.colorSpace = THREE.SRGBColorSpace
-  texture.anisotropy = 4
-  const sprite = new THREE.Sprite(
-    new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false, depthWrite: false }),
-  )
-  const worldHeight = 0.36 * scale
-  sprite.scale.set((worldHeight * canvasWidth) / canvasHeight, worldHeight, 1)
-  sprite.renderOrder = 50
-  return sprite
+interface PropRig {
+  sx: number
+  sz: number
+  arm: THREE.Mesh
+  motor: THREE.Mesh
+  pivot: THREE.Group
 }
 
 interface SceneContext {
   renderer: THREE.WebGLRenderer
+  labelRenderer: CSS2DRenderer
   scene: THREE.Scene
   camera: THREE.PerspectiveCamera
   controls: OrbitControls
   gantryBeam: THREE.Group
-  carriage: THREE.Group
-  rail: THREE.Mesh
-  tool: THREE.Group
-  fingerL: THREE.Group
-  fingerR: THREE.Group
+  rig: THREE.Group
+  shaft: THREE.Mesh
+  hub: THREE.Mesh
+  cross: THREE.Mesh
+  fingerL: THREE.Mesh
+  fingerR: THREE.Mesh
   carried: THREE.Mesh
-  lift: THREE.Group
-  droneBattery: THREE.Mesh
+  plate: THREE.Group
+  supports: THREE.Mesh[]
+  drone: THREE.Group
+  droneBattery: THREE.Object3D
   droneLed: THREE.MeshStandardMaterial
-  propPivots: THREE.Group[]
+  propRigs: PropRig[]
   centerPads: THREE.Mesh[]
   propClamps: THREE.Mesh[]
-  slotBatteries: THREE.Mesh[]
+  slotBatteries: THREE.Object3D[]
   targetGroup: THREE.Group
   targetRing: THREE.Mesh
   targetBeam: THREE.Mesh
   markerGroup: THREE.Group
+  uavLabel: CSS2DObject
   visual: number[]
   jawVisual: number
   foldVisual: number
+  spin: number
   flashUntil: number
   raf: number
   last: number
@@ -174,351 +136,332 @@ interface SceneContext {
 let ctx: SceneContext | null = null
 
 /* ---------------- 构建 ---------------- */
+
 function buildScene(host: HTMLDivElement): SceneContext {
   const renderer = new THREE.WebGLRenderer({
     antialias: true,
     alpha: true,
     powerPreference: 'high-performance',
   })
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
   renderer.setClearAlpha(0)
+  renderer.outputColorSpace = THREE.SRGBColorSpace
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFSoftShadowMap
-  renderer.outputColorSpace = THREE.SRGBColorSpace
   renderer.toneMapping = THREE.ACESFilmicToneMapping
-  renderer.toneMappingExposure = 1.24
+  renderer.toneMappingExposure = 1.08
+  renderer.domElement.style.position = 'absolute'
+  renderer.domElement.style.inset = '0'
+  renderer.domElement.style.display = 'block'
   host.appendChild(renderer.domElement)
 
-  const scene = new THREE.Scene()
-  /* 画布透明，背景交给 .stage 的浅蓝渐变；雾色与背景同色系，远景自然溶入 */
-  scene.fog = new THREE.Fog(0xe9f3ff, 18, 34)
+  const labelRenderer = new CSS2DRenderer()
+  Object.assign(labelRenderer.domElement.style, {
+    position: 'absolute',
+    left: '0',
+    top: '0',
+    pointerEvents: 'none',
+  })
+  host.appendChild(labelRenderer.domElement)
 
-  const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 80)
-  camera.position.set(6.3, 5.5, 8.7)
+  const scene = new THREE.Scene()
+  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture
+
+  const camera = new THREE.PerspectiveCamera(32, 1, 20, 9000)
+  camera.position.set(0, 520, 1650)
 
   const controls = new OrbitControls(camera, renderer.domElement)
-  controls.target.set(0, 1.25, 0.05)
+  controls.target.set(40, 130, 20)
   controls.enableDamping = true
-  controls.dampingFactor = 0.075
-  controls.minDistance = 4.2
-  controls.maxDistance = 16
-  controls.maxPolarAngle = Math.PI * 0.48
-  /* 放宽到接近正俯视，保证「俯视」按钮能真正垂直向下看 */
-  controls.minPolarAngle = 0.02
+  controls.dampingFactor = 0.08
+  controls.maxPolarAngle = Math.PI * 0.495
+  controls.minDistance = 480
+  controls.maxDistance = 4200
   controls.update()
 
-  scene.add(new THREE.HemisphereLight(0xffffff, 0xcfe2f9, 1.85))
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xbcd4f5, 0.6))
 
-  const key = new THREE.DirectionalLight(0xffffff, 2.35)
-  key.position.set(4.5, 8.5, 5.2)
-  key.castShadow = true
-  key.shadow.mapSize.set(2048, 2048)
-  key.shadow.camera.left = -8
-  key.shadow.camera.right = 8
-  key.shadow.camera.top = 8
-  key.shadow.camera.bottom = -8
-  key.shadow.camera.near = 0.5
-  key.shadow.camera.far = 28
-  key.shadow.bias = -0.0004
-  key.shadow.normalBias = 0.02
-  scene.add(key)
+  const sun = new THREE.DirectionalLight(0xffffff, 2.3)
+  sun.position.set(-700, 1400, 1000)
+  sun.castShadow = true
+  sun.shadow.mapSize.set(2048, 2048)
+  Object.assign(sun.shadow.camera, {
+    left: -1100,
+    right: 1100,
+    top: 1020,
+    bottom: -1020,
+    near: 200,
+    far: 3600,
+  })
+  sun.shadow.radius = 4
+  sun.shadow.bias = -0.0004
+  sun.shadow.normalBias = 1.2
+  scene.add(sun)
 
-  const fill = new THREE.DirectionalLight(0xd8e9ff, 1.0)
-  fill.position.set(-6, 4.2, -5)
+  const fill = new THREE.DirectionalLight(0x9ccaff, 0.7)
+  fill.position.set(900, 500, -700)
   scene.add(fill)
 
-  const rim = new THREE.DirectionalLight(0xffffff, 0.55)
-  rim.position.set(0, 3.4, -7)
-  scene.add(rim)
-
+  /* ---------- 材质 ---------- */
   const M = {
-    /* 机台：白色台面 + 浅蓝底座 */
-    table: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.74, metalness: 0.02 }),
-    base: new THREE.MeshStandardMaterial({ color: 0xdae8fb, roughness: 0.86, metalness: 0.05 }),
-    paper: new THREE.MeshStandardMaterial({ color: 0xf8fbff, roughness: 0.62, metalness: 0.02 }),
-    paperHalo: new THREE.MeshStandardMaterial({
-      color: 0xc3dbff,
-      emissive: 0x8db9ff,
-      emissiveIntensity: 0.12,
-      roughness: 0.5,
-      metalness: 0.05,
+    white: new THREE.MeshPhysicalMaterial({
+      color: 0xf4f8ff,
+      roughness: 0.32,
+      metalness: 0.12,
+      clearcoat: 0.7,
+      clearcoatRoughness: 0.25,
     }),
-    /* 白色铝型材 / 浅蓝灰结构件 */
-    alu: new THREE.MeshStandardMaterial({ color: 0xf4f8ff, roughness: 0.34, metalness: 0.24 }),
-    aluDark: new THREE.MeshStandardMaterial({ color: 0xc9dcf6, roughness: 0.42, metalness: 0.22 }),
-    /* 深蓝黑：电机端盖、滑台、夹爪 */
-    black: new THREE.MeshStandardMaterial({ color: 0x22334f, roughness: 0.42, metalness: 0.46 }),
-    navy: new THREE.MeshStandardMaterial({ color: 0x2f4a72, roughness: 0.46, metalness: 0.34 }),
-    /* 蓝色发光件：作业垫描边、定位块 */
-    warn: new THREE.MeshStandardMaterial({
-      color: 0xa9cdfd,
-      emissive: 0x2f7bff,
-      emissiveIntensity: 0.22,
-      roughness: 0.36,
-      metalness: 0.18,
+    silver: new THREE.MeshStandardMaterial({ color: 0xd3dbe8, roughness: 0.26, metalness: 0.85 }),
+    dark: new THREE.MeshStandardMaterial({ color: 0x1d2844, roughness: 0.42, metalness: 0.35 }),
+    body: new THREE.MeshStandardMaterial({ color: 0x4d5c7e, roughness: 0.48, metalness: 0.3 }),
+    lens: new THREE.MeshStandardMaterial({ color: 0x0a1020, roughness: 0.08, metalness: 0.85 }),
+    glass: new THREE.MeshPhysicalMaterial({
+      color: 0x8fd0ff,
+      roughness: 0.12,
+      metalness: 0,
+      clearcoat: 1,
+      transparent: true,
+      opacity: 0.9,
+      emissive: 0x2b8cff,
+      emissiveIntensity: 0.35,
     }),
-    battery: new THREE.MeshStandardMaterial({
-      color: 0x59b8ff,
-      emissive: 0x1f6bff,
+    pad: new THREE.MeshStandardMaterial({
+      color: 0x4b95ff,
+      emissive: 0x2b6fe0,
       emissiveIntensity: 0.55,
-      roughness: 0.24,
-      metalness: 0.26,
+      roughness: 0.3,
     }),
-    blueGlow: new THREE.MeshBasicMaterial({ color: 0x4f9dff, transparent: true, opacity: 0.82 }),
+    slab: new THREE.MeshPhysicalMaterial({
+      color: 0xdbe8fa,
+      roughness: 0.25,
+      metalness: 0.05,
+      clearcoat: 0.8,
+    }),
+    glow: new THREE.MeshBasicMaterial({ color: 0x5ab4ff, toneMapped: false }),
+    disc: new THREE.MeshBasicMaterial({
+      color: 0x1b2745,
+      transparent: true,
+      opacity: 0.14,
+      depthWrite: false,
+    }),
   }
+  Object.values(M).forEach((material) => {
+    if ('envMapIntensity' in material) {
+      ;(material as THREE.MeshStandardMaterial).envMapIntensity = 0.75
+    }
+  })
 
-  const box = (
-    w: number,
-    h: number,
-    d: number,
+  /* ---------- 工具 ---------- */
+  const root = new THREE.Group()
+  scene.add(root)
+
+  const rounded = (w: number, h: number, d: number, r = 3): RoundedBoxGeometry =>
+    new RoundedBoxGeometry(w, h, d, 4, Math.max(0.4, Math.min(r, Math.min(w, h, d) / 2 - 0.02)))
+  const cyl = (r: number, h: number, seg = 28): THREE.CylinderGeometry =>
+    new THREE.CylinderGeometry(r, r, h, seg)
+  const mk = (
+    geo: THREE.BufferGeometry,
     mat: THREE.Material,
     x = 0,
     y = 0,
     z = 0,
-    radius = 0,
-  ) => {
-    const geometry =
-      radius > 0
-        ? new RoundedBoxGeometry(w, h, d, 3, Math.min(radius, Math.min(w, h, d) / 2 - 0.001))
-        : new THREE.BoxGeometry(w, h, d)
-    const mesh = new THREE.Mesh(geometry, mat)
+    parent: THREE.Object3D = root,
+    cast = true,
+    receive = true,
+  ): THREE.Mesh => {
+    const mesh = new THREE.Mesh(geo, mat)
     mesh.position.set(x, y, z)
-    mesh.castShadow = true
-    mesh.receiveShadow = true
+    mesh.castShadow = cast
+    mesh.receiveShadow = receive
+    parent.add(mesh)
     return mesh
   }
-
-  const makeLabel = (text: string, scale = 1, dotColor = '#2f7bff') =>
-    makePillLabel(text, scale, dotColor)
-
-  // ---------- 台面 ----------
-  const tableBase = box(9.6, 0.55, 7.0, M.base, 0, -0.34, 0, 0.16)
-  tableBase.receiveShadow = true
-  scene.add(tableBase)
-
-  const tableTop = box(9.1, 0.14, 6.5, M.table, 0, 0, 0, 0.06)
-  tableTop.receiveShadow = true
-  scene.add(tableTop)
-
-  /* 台面下沿一圈蓝色发光边条，对应设计稿的灯带 */
-  const tableGlow = box(9.12, 0.035, 6.52, M.blueGlow, 0, -0.085, 0, 0.01)
-  tableGlow.castShadow = false
-  tableGlow.receiveShadow = false
-  scene.add(tableGlow)
-
-  const tableStripFront = box(9.3, 0.05, 0.06, M.blueGlow, 0, -0.42, 3.48, 0.02)
-  const tableStripBack = box(9.3, 0.05, 0.06, M.blueGlow, 0, -0.42, -3.48, 0.02)
-  const tableStripLeft = box(0.06, 0.05, 6.4, M.blueGlow, -4.78, -0.42, 0, 0.02)
-  const tableStripRight = box(0.06, 0.05, 6.4, M.blueGlow, 4.78, -0.42, 0, 0.02)
-  scene.add(tableStripFront, tableStripBack, tableStripLeft, tableStripRight)
-
-  const paperHalo = box(4.44, 0.02, 3.49, M.paperHalo, 0.15, 0.088, 0.25, 0.06)
-  paperHalo.castShadow = false
-  scene.add(paperHalo)
-
-  const paper = box(4.3, 0.03, 3.35, M.paper, 0.15, 0.102, 0.25, 0.05)
-  paper.receiveShadow = true
-  scene.add(paper)
-
-  /* 机台底部的柔和接触阴影，避免白底上看起来「悬空」 */
-  const shadowCanvas = document.createElement('canvas')
-  shadowCanvas.width = 256
-  shadowCanvas.height = 256
-  const shadowPainter = shadowCanvas.getContext('2d')
-  if (shadowPainter) {
-    const gradient = shadowPainter.createRadialGradient(128, 128, 12, 128, 128, 128)
-    gradient.addColorStop(0, 'rgba(84, 121, 178, 0.34)')
-    gradient.addColorStop(0.56, 'rgba(84, 121, 178, 0.13)')
-    gradient.addColorStop(1, 'rgba(84, 121, 178, 0)')
-    shadowPainter.fillStyle = gradient
-    shadowPainter.fillRect(0, 0, 256, 256)
+  const radial = (stops: Array<[number, string]>): THREE.CanvasTexture => {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 256
+    const painter = canvas.getContext('2d')
+    if (painter) {
+      const gradient = painter.createRadialGradient(128, 128, 0, 128, 128, 128)
+      stops.forEach(([offset, color]) => gradient.addColorStop(offset, color))
+      painter.fillStyle = gradient
+      painter.fillRect(0, 0, 256, 256)
+    }
+    const texture = new THREE.CanvasTexture(canvas)
+    texture.colorSpace = THREE.SRGBColorSpace
+    return texture
   }
-  const shadowTexture = new THREE.CanvasTexture(shadowCanvas)
-  shadowTexture.colorSpace = THREE.SRGBColorSpace
+  const makeBattery = (): THREE.Group => {
+    const group = new THREE.Group()
+    mk(rounded(44, 28, 38, 6), M.glass, 0, 0, 0, group)
+    mk(new THREE.BoxGeometry(20, 1.2, 5), M.glow, 0, 14.1, -9, group, false, false)
+    mk(new THREE.SphereGeometry(2.2, 12, 12), M.glow, 0, 5.5, 19.2, group, false, false)
+    return group
+  }
+
+  /* ---------- 台面 ---------- */
+  mk(rounded(TABLE_W, 30, TABLE_D, 16), M.slab, 0, -15, 0, root, false, true)
+
+  const fc = document.createElement('canvas')
+  fc.width = fc.height = 128
+  {
+    const painter = fc.getContext('2d')
+    if (painter) {
+      painter.fillStyle = '#f3f8ff'
+      painter.fillRect(0, 0, 128, 128)
+      painter.strokeStyle = 'rgba(110, 165, 235, 0.28)'
+      painter.lineWidth = 2
+      painter.strokeRect(0, 0, 128, 128)
+    }
+  }
+  const ft = new THREE.CanvasTexture(fc)
+  ft.colorSpace = THREE.SRGBColorSpace
+  ft.wrapS = ft.wrapT = THREE.RepeatWrapping
+  ft.repeat.set((TABLE_W - 24) / 130, (TABLE_D - 24) / 130)
+  ft.anisotropy = 8
+  const tableTop = new THREE.Mesh(
+    new THREE.PlaneGeometry(TABLE_W - 24, TABLE_D - 24),
+    new THREE.MeshStandardMaterial({ map: ft, roughness: 0.3, metalness: 0, envMapIntensity: 0.9 }),
+  )
+  tableTop.rotation.x = -Math.PI / 2
+  tableTop.position.y = 0.4
+  tableTop.receiveShadow = true
+  root.add(tableTop)
+
+  const halo = new THREE.Mesh(
+    new THREE.PlaneGeometry(920, 720),
+    new THREE.MeshBasicMaterial({
+      map: radial([
+        [0, 'rgba(70, 160, 255, 0.34)'],
+        [0.55, 'rgba(70, 160, 255, 0.12)'],
+        [1, 'rgba(70, 160, 255, 0)'],
+      ]),
+      transparent: true,
+      depthWrite: false,
+      toneMapped: false,
+    }),
+  )
+  halo.rotation.x = -Math.PI / 2
+  halo.position.y = 1.2
+  root.add(halo)
+
   const contactShadow = new THREE.Mesh(
-    new THREE.PlaneGeometry(11.6, 8.8),
-    new THREE.MeshBasicMaterial({ map: shadowTexture, transparent: true, depthWrite: false }),
+    new THREE.PlaneGeometry(1960, 1700),
+    new THREE.MeshBasicMaterial({
+      map: radial([
+        [0, 'rgba(20, 50, 100, 0.5)'],
+        [0.6, 'rgba(20, 50, 100, 0.22)'],
+        [1, 'rgba(20, 50, 100, 0)'],
+      ]),
+      transparent: true,
+      depthWrite: false,
+    }),
   )
   contactShadow.rotation.x = -Math.PI / 2
-  contactShadow.position.y = -0.66
-  scene.add(contactShadow)
+  contactShadow.position.y = -32
+  root.add(contactShadow)
 
-  // ---------- 龙门架 ----------
-  for (const x of [-2.35, 2.35]) {
-    scene.add(box(0.16, 0.18, 4.55, M.alu, x, BEAM_Y, 0, 0.05))
-    scene.add(box(0.22, 0.055, 4.55, M.aluDark, x, BEAM_Y - 0.14, 0, 0.02))
+  /* ---------- 龙门架 ---------- */
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const x = sx * POST_X
+      const z = sz * POST_Z
+      mk(rounded(48, 16, 48, 4), M.dark, x, 8, z)
+      mk(rounded(20, BEAM_Y - 16, 20, 6), M.white, x, BEAM_Y / 2, z)
+      mk(rounded(34, 34, 34, 8), M.dark, x, BEAM_Y, z)
 
-    /* 横梁下沿的蓝色灯带 */
-    const beamLight = box(0.06, 0.018, 4.3, M.blueGlow, x, BEAM_Y - 0.178, 0, 0.008)
-    beamLight.castShadow = false
-    scene.add(beamLight)
+      const motor = mk(cyl(11, 14, 20), M.dark, x, BEAM_Y, z + sz * 22)
+      motor.rotation.x = Math.PI / 2
 
-    for (const z of [-1.95, 1.95]) {
-      scene.add(box(0.17, BEAM_Y - 0.24, 0.17, M.aluDark, x, BEAM_Y / 2 - 0.02, z, 0.04))
-      scene.add(box(0.42, 0.16, 0.44, M.black, x, 0.08, z, 0.05))
-
-      /* 立柱底座的蓝色发光面 */
-      const baseLight = box(0.3, 0.012, 0.32, M.blueGlow, x, 0.163, z)
-      baseLight.castShadow = false
-      scene.add(baseLight)
+      mk(new THREE.SphereGeometry(3, 10, 10), M.glow, x, 24, z + sz * 10.5, root, false, false)
     }
+  }
 
-    const motor = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.29, 22), M.black)
-    motor.rotation.x = Math.PI / 2
-    motor.position.set(x, BEAM_Y, 2.23)
-    motor.castShadow = true
-    scene.add(motor)
+  for (const sx of [-1, 1]) {
+    mk(rounded(20, 20, RAIL_LEN, 6), M.white, sx * POST_X, BEAM_Y, 0)
+    mk(new THREE.BoxGeometry(1.2, 2.5, RAIL_LEN - 90), M.glow, sx * POST_X - sx * 10.5, BEAM_Y + 2, 0, root, false, false)
   }
 
   const gantryBeam = new THREE.Group()
-  gantryBeam.position.y = BEAM_Y
-  scene.add(gantryBeam)
+  root.add(gantryBeam)
+  mk(rounded(BEAM_LEN, 20, 20, 6), M.white, 0, BEAM_Y, 0, gantryBeam)
+  mk(new THREE.BoxGeometry(BEAM_LEN - 140, 2.5, 1.2), M.glow, 0, BEAM_Y + 2, 10.4, gantryBeam, false, false)
+  mk(rounded(36, 34, 52, 6), M.dark, -POST_X, BEAM_Y, 0, gantryBeam)
+  mk(rounded(36, 34, 52, 6), M.dark, POST_X, BEAM_Y, 0, gantryBeam)
 
-  gantryBeam.add(box(5.08, 0.2, 0.26, M.alu, 0, 0, 0))
-  gantryBeam.add(box(4.86, 0.045, 0.31, M.aluDark, 0, -0.12, 0.03))
+  /* ---------- 机械臂（滑台 + 伸缩杆 + 夹爪） ---------- */
+  const rig = new THREE.Group()
+  root.add(rig)
 
-  const screw = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 4.64, 12), M.aluDark)
-  screw.rotation.z = Math.PI / 2
-  screw.position.set(0, -0.1, 0.14)
-  gantryBeam.add(screw)
+  mk(rounded(70, 48, 48, 8), M.dark, 0, BEAM_Y, 0, rig)
+  mk(cyl(14, 90, 28), M.silver, 0, BEAM_Y + 69, 0, rig)
+  mk(new THREE.SphereGeometry(3.2, 12, 12), M.glow, 0, BEAM_Y, 24.6, rig, false, false)
 
-  const scaleStrip = box(4.52, 0.035, 0.018, M.warn, 0, 0.115, 0.145)
-  scaleStrip.castShadow = false
-  gantryBeam.add(scaleStrip)
+  const shaft = mk(cyl(10, 1, 24), M.white, 0, 0, 0, rig)
+  const hub = mk(rounded(46, 18, 36, 5), M.dark, 0, 0, 0, rig)
+  mk(new THREE.BoxGeometry(22, 2, 1), M.glow, 0, 0, 18.4, hub, false, false)
+  const cross = mk(new THREE.BoxGeometry(1, 6, 12), M.dark, 0, 0, 0, rig)
+  const fingerL = mk(rounded(9, 34, 14, 2), M.dark, 0, 0, 0, rig)
+  const fingerR = mk(rounded(9, 34, 14, 2), M.dark, 0, 0, 0, rig)
 
-  for (const x of [-2.52, 2.52]) {
-    gantryBeam.add(box(0.18, 0.32, 0.34, M.black, x, 0, 0))
-    const endMotor = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.25, 18), M.black)
-    endMotor.rotation.z = Math.PI / 2
-    endMotor.position.set(x + (x > 0 ? 0.2 : -0.2), 0, 0)
-    endMotor.castShadow = true
-    gantryBeam.add(endMotor)
-  }
+  const carried = mk(rounded(44, 28, 38, 5), M.glass.clone(), 0, 0, 0, rig)
+  carried.visible = false
 
-  const carriage = new THREE.Group()
-  carriage.position.set(0, BEAM_Y, 0)
-  scene.add(carriage)
-  carriage.add(box(0.48, 0.34, 0.4, M.black, 0, 0, 0))
+  /* ---------- 停机坪 + 升降 ---------- */
+  const liftOriginX = mapX(ARM_POSES.uav.x)
+  const liftOriginZ = mapDepth(ARM_POSES.uav.y)
 
-  for (const x of [-0.18, 0.18]) {
-    for (const z of [-0.16, 0.16]) {
-      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.05, 12), M.aluDark)
-      wheel.rotation.x = Math.PI / 2
-      wheel.position.set(x, 0.02, z)
-      carriage.add(wheel)
+  const liftBase = new THREE.Group()
+  liftBase.position.set(liftOriginX, 0, liftOriginZ)
+  root.add(liftBase)
+
+  mk(rounded(430, 16, 330, 6), M.white, 0, 8, 0, liftBase)
+  mk(rounded(436, 4, 336, 2), M.pad, 0, 3, 0, liftBase, false, false)
+
+  const supports: THREE.Mesh[] = []
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      supports.push(mk(cyl(7, 1, 16), M.silver, sx * 140, 16, sz * 90, liftBase))
     }
   }
 
-  const carriageLed = new THREE.Mesh(
-    new THREE.SphereGeometry(0.035, 12, 12),
-    new THREE.MeshBasicMaterial({ color: 0x2f7bff }),
-  )
-  carriageLed.position.set(0.17, 0.19, 0.22)
-  carriage.add(carriageLed)
-
-  const zMotor = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.31, 18), M.aluDark)
-  zMotor.position.y = 0.35
-  zMotor.castShadow = true
-  carriage.add(zMotor)
-
-  const rail = box(0.17, 1, 0.17, M.alu, 0, 0, 0)
-  rail.castShadow = true
-  scene.add(rail)
-
-  // ---------- 电池仓 ----------
-  const slotDefs = ARM_POSES.battery.map((pose, index) => ({
-    x: pose.x,
-    y: pose.y,
-    label: `电池仓 ${index + 1}`,
-  }))
-  const slotBatteries: THREE.Mesh[] = []
-
-  slotDefs.forEach((def, index) => {
-    const group = new THREE.Group()
-    group.position.set(mapX(def.x), 0.08, mapDepth(def.y))
-
-    group.add(box(1.02, 0.18, 0.84, M.alu, 0, 0.07, 0, 0.07))
-    group.add(box(0.86, 0.07, 0.68, M.black, 0, 0.17, 0, 0.04))
-    group.add(box(0.72, 0.02, 0.56, M.navy, 0, 0.205, 0, 0.02))
-
-    const glow = new THREE.Mesh(new THREE.TorusGeometry(0.31, 0.013, 8, 40), M.blueGlow)
-    glow.rotation.x = -Math.PI / 2
-    glow.position.y = 0.235
-    group.add(glow)
-
-    const battery = box(0.42, 0.22, 0.3, M.battery.clone(), 0, 0.33, 0, 0.05)
-    group.add(battery)
-    slotBatteries[index] = battery
-
-    const statusLed = new THREE.Mesh(
-      new THREE.SphereGeometry(0.032, 12, 12),
-      new THREE.MeshBasicMaterial({ color: 0x14c78f }),
-    )
-    statusLed.position.set(0.18, 0.34, 0.18)
-    group.add(statusLed)
-
-    const label = makeLabel(def.label, 0.8)
-    label.position.set(0, 0.95, 0)
-    group.add(label)
-
-    scene.add(group)
-  })
-
-  // ---------- 升降平台 + M400 ----------
-  const lift = new THREE.Group()
-  lift.position.set(mapX(ARM_POSES.uav.x), mapLift(props.axes[3] ?? 0), mapDepth(ARM_POSES.uav.y))
-  scene.add(lift)
-
-  /* 白色平台 + 蓝色发光底沿 + 深蓝内衬 */
-  lift.add(box(2.48, 0.06, 1.73, M.blueGlow, 0, 0.1, 0, 0.03))
-  lift.add(box(2.35, 0.18, 1.6, M.alu, 0, 0.17, 0, 0.08))
-  lift.add(box(2.06, 0.05, 1.33, M.black, 0, 0.29, 0, 0.05))
+  const plate = new THREE.Group()
+  liftBase.add(plate)
+  mk(rounded(360, 10, 260, 4), M.white, 0, 0, 0, plate)
+  mk(new THREE.BoxGeometry(300, 2.5, 1.5), M.glow, 0, 0, 130.4, plate, false, false)
 
   const centerPads = [
-    box(0.09, 0.22, 0.98, M.warn, -0.88, 0.45, 0),
-    box(0.09, 0.22, 0.98, M.warn, 0.88, 0.45, 0),
-    box(0.98, 0.22, 0.09, M.warn, 0, 0.45, 0.77),
-    box(0.98, 0.22, 0.09, M.warn, 0, 0.45, -0.77),
+    mk(rounded(14, 18, 130, 3), M.pad, -168, 14, 0, plate),
+    mk(rounded(14, 18, 130, 3), M.pad, 168, 14, 0, plate),
+    mk(rounded(120, 18, 14, 3), M.pad, 0, 14, -132, plate),
+    mk(rounded(120, 18, 14, 3), M.pad, 0, 14, 132, plate),
   ]
-  centerPads.forEach((pad) => lift.add(pad))
 
   const propClamps = [
-    box(0.08, 0.34, 0.26, M.black, -0.94, 0.58, 0),
-    box(0.08, 0.34, 0.26, M.black, 0.94, 0.58, 0),
-    box(0.26, 0.34, 0.08, M.black, 0, 0.58, 0.77),
-    box(0.26, 0.34, 0.08, M.black, 0, 0.58, -0.77),
+    mk(rounded(8, 34, 26, 2), M.dark, -178, 19, 0, plate),
+    mk(rounded(8, 34, 26, 2), M.dark, 178, 19, 0, plate),
+    mk(rounded(26, 34, 8, 2), M.dark, 0, 19, -142, plate),
+    mk(rounded(26, 34, 8, 2), M.dark, 0, 19, 142, plate),
   ]
-  propClamps.forEach((clamp) => lift.add(clamp))
 
+  /* ---------- 无人机 M400 ---------- */
   const drone = new THREE.Group()
-  drone.position.y = 0.6
-  lift.add(drone)
+  liftBase.add(drone)
 
-  drone.add(box(0.72, 0.18, 0.48, M.black, 0, 0, 0))
-  drone.add(box(0.5, 0.055, 0.32, M.alu, 0, 0.12, 0))
-  drone.add(box(0.3, 0.04, 0.1, M.aluDark, 0, 0.04, 0.27))
-
-  const propPivots: THREE.Group[] = []
-  for (let i = 0; i < 4; i += 1) {
-    const armGroup = new THREE.Group()
-    armGroup.rotation.y = Math.PI / 4 + (i * Math.PI) / 2
-    armGroup.add(box(0.58, 0.045, 0.075, M.aluDark, 0.32, 0, 0))
-
-    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.09, 12), M.black)
-    hub.position.set(0.64, 0.02, 0)
-    hub.castShadow = true
-    armGroup.add(hub)
-
-    const pivot = new THREE.Group()
-    pivot.position.set(0.64, 0.08, 0)
-    pivot.add(box(0.52, 0.014, 0.07, M.aluDark, 0, 0, 0))
-    armGroup.add(pivot)
-    propPivots.push(pivot)
-
-    drone.add(armGroup)
+  for (const sx of [-1, 1]) {
+    const armBar = mk(new THREE.CapsuleGeometry(3.5, 150, 6, 12), M.dark, sx * 66, 5, 0, drone)
+    armBar.rotation.x = Math.PI / 2
   }
 
-  const droneBattery = box(0.3, 0.12, 0.23, M.battery.clone(), 0, 0.2, 0.02)
+  mk(rounded(120, 40, 84, 10), M.body, 0, 34, 0, drone)
+  mk(rounded(72, 3, 56, 1.5), M.dark, 0, 55.5, 0, drone)
+  mk(rounded(46, 22, 16, 4), M.dark, 0, 36, 48, drone)
+  mk(new THREE.SphereGeometry(2.2, 10, 10), M.glow, 0, 36, 56.6, drone, false, false)
+  mk(rounded(30, 14, 22, 4), M.dark, 0, 12, 50, drone)
+  mk(new THREE.SphereGeometry(6, 16, 16), M.lens, 0, 12, 62, drone)
+  mk(cyl(8, 6, 20), M.dark, 0, 57, -34, drone)
+
+  const droneBattery = makeBattery()
+  droneBattery.position.set(0, 69, 0)
   drone.add(droneBattery)
 
   const droneLedMaterial = new THREE.MeshStandardMaterial({
@@ -528,125 +471,133 @@ function buildScene(host: HTMLDivElement): SceneContext {
     roughness: 0.25,
     metalness: 0.15,
   })
-  const droneLed = new THREE.Mesh(new THREE.SphereGeometry(0.038, 12, 12), droneLedMaterial)
-  droneLed.position.set(0.22, 0.1, 0.24)
-  drone.add(droneLed)
+  mk(new THREE.SphereGeometry(3, 12, 12), droneLedMaterial, 30, 10, 18, drone)
 
-  const droneLabel = makeLabel('M400', 1)
-  droneLabel.position.set(0, 1.02, 0)
-  drone.add(droneLabel)
+  const propRigs: PropRig[] = []
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const arm = mk(cyl(5.5, 1, 16), M.dark, 0, 0, 0, drone)
+      const motor = mk(cyl(11, 18, 20), M.dark, 0, 0, 0, drone)
 
-  // ---------- 夹爪 ----------
-  const tool = new THREE.Group()
-  scene.add(tool)
+      const pivot = new THREE.Group()
+      drone.add(pivot)
+      mk(new THREE.CylinderGeometry(70, 70, 1, 48), M.disc, 0, 0, 0, pivot, false, false)
+      mk(new THREE.BoxGeometry(136, 1.8, 9), M.dark, 0, 1.2, 0, pivot, true, false)
+      const blade = mk(new THREE.BoxGeometry(136, 1.8, 9), M.dark, 0, 1.2, 0, pivot, true, false)
+      blade.rotation.y = Math.PI / 2
+      mk(cyl(5, 5, 16), M.silver, 0, 2, 0, pivot, false, false)
 
-  const wristTop = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.105, 0.2, 18), M.aluDark)
-  wristTop.position.y = 0.03
-  wristTop.castShadow = true
-  tool.add(wristTop)
+      propRigs.push({ sx, sz, arm, motor, pivot })
+    }
+  }
 
-  tool.add(box(0.34, 0.16, 0.28, M.black, 0, -0.08, 0))
+  /* ---------- 电池仓 ---------- */
+  const slotDefs = ARM_POSES.battery.map((pose, index) => ({
+    x: pose.x,
+    y: pose.y,
+    label: `电池仓 ${index + 1}`,
+  }))
+  const slotXs = slotDefs.map((def) => def.x)
+  const trayX = (Math.min(...slotXs) + Math.max(...slotXs)) / 2
+  const trayW = Math.max(...slotXs) - Math.min(...slotXs) + 200
+  const trayZ = slotDefs[0]?.y ?? 0
+  mk(rounded(trayW, 8, 140, 3), M.dark, trayX, 4, trayZ)
 
-  const wrist = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.16, 16), M.alu)
-  wrist.position.y = -0.19
-  wrist.castShadow = true
-  tool.add(wrist)
-
-  tool.add(box(0.29, 0.065, 0.17, M.black, 0, -0.28, 0))
-
-  const makeFinger = () => {
+  const slotBatteries: THREE.Object3D[] = []
+  slotDefs.forEach((def, index) => {
     const group = new THREE.Group()
-    group.add(box(0.08, 0.2, 0.1, M.black, 0, -0.1, 0))
-    group.add(box(0.055, 0.1, 0.095, M.alu, 0, -0.22, 0))
-    group.add(box(0.065, 0.055, 0.08, M.black, 0, -0.29, 0))
-    return group
-  }
+    group.position.set(mapX(def.x), 0, mapDepth(def.y))
+    root.add(group)
 
-  const fingerL = makeFinger()
-  const fingerR = makeFinger()
-  fingerL.position.set(-0.12, -0.18, 0)
-  fingerR.position.set(0.12, -0.18, 0)
-  tool.add(fingerL, fingerR)
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(42, 1.6, 8, 56), M.glow)
+    ring.rotation.x = Math.PI / 2
+    ring.position.y = 8.8
+    group.add(ring)
+    mk(rounded(92, 2, 76, 2), M.body, 0, 8.6, 0, group, false, true)
 
-  const carried = box(
-    0.22,
-    0.14,
-    0.17,
-    new THREE.MeshStandardMaterial({
-      color: 0x59b8ff,
-      emissive: 0x1f6bff,
-      emissiveIntensity: 0.5,
-      roughness: 0.26,
-      metalness: 0.3,
-    }),
-    0,
-    -0.35,
-    0,
-  )
-  carried.visible = false
-  tool.add(carried)
+    const battery = makeBattery()
+    battery.position.y = 23
+    group.add(battery)
+    slotBatteries.push(battery)
 
-  const toolLight = new THREE.PointLight(0x6fb2ff, 0.55, 1.6, 2)
-  toolLight.position.set(0, -0.28, 0)
-  tool.add(toolLight)
+    const label = makeLabel(def.label, `armToBattery${index + 1}`)
+    label.position.set(0, 78, 0)
+    group.add(label)
+  })
 
-  // ---------- 地标 ----------
-  const addFloorRing = (x: number, z: number, color: number, text: string, dotColor: string) => {
-    const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(0.2, 0.012, 8, 36),
-      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.62 }),
-    )
+  /* ---------- HOME / WORK ZERO ---------- */
+  const homePose = ARM_POSES.home
+  mk(rounded(60, 8, 60, 3), M.dark, mapX(homePose.x), 4, mapDepth(homePose.y))
+  mk(cyl(14, 2, 32), M.glow, mapX(homePose.x), 9, mapDepth(homePose.y), root, false, false)
+
+  const homeLabel = makeLabel('HOME', 'armToHome')
+  homeLabel.position.set(mapX(homePose.x), 64, mapDepth(homePose.y))
+  root.add(homeLabel)
+
+  const zeroPose = ARM_POSES.zero
+  const zeroGroup = new THREE.Group()
+  zeroGroup.position.set(mapX(zeroPose.x), 0, mapDepth(zeroPose.y))
+  root.add(zeroGroup)
+  {
+    const ring = new THREE.Mesh(new THREE.RingGeometry(22, 27, 48), M.glow)
     ring.rotation.x = -Math.PI / 2
-    ring.position.set(x, 0.14, z)
-    scene.add(ring)
-
-    const label = makeLabel(text, 0.66, dotColor)
-    label.position.set(x, 0.5, z)
-    scene.add(label)
+    ring.position.y = 1.4
+    zeroGroup.add(ring)
+    mk(new THREE.BoxGeometry(70, 0.6, 2), M.glow, 0, 1.4, 0, zeroGroup, false, false)
+    mk(new THREE.BoxGeometry(2, 0.6, 70), M.glow, 0, 1.4, 0, zeroGroup, false, false)
   }
 
-  addFloorRing(mapX(ARM_POSES.home.x), mapDepth(ARM_POSES.home.y), 0x9db7d8, 'HOME', '#8fa8c8')
-  addFloorRing(mapX(ARM_POSES.zero.x), mapDepth(ARM_POSES.zero.y), 0x2f7bff, 'WORK ZERO', '#2f7bff')
+  const zeroLabel = makeLabel('WORK ZERO', 'armWorkToZero')
+  zeroLabel.position.set(mapX(zeroPose.x), 18, mapDepth(zeroPose.y) + 46)
+  root.add(zeroLabel)
 
-  // ---------- 目标点位标记 ----------
+  const uavLabel = makeLabel('M400', 'armToUav')
+  uavLabel.position.set(liftOriginX + 210, 150, liftOriginZ)
+  root.add(uavLabel)
+
+  /* ---------- 目标点位标记 ---------- */
   const targetGroup = new THREE.Group()
   targetGroup.visible = false
-  scene.add(targetGroup)
+  root.add(targetGroup)
 
   const targetRing = new THREE.Mesh(
-    new THREE.TorusGeometry(0.3, 0.025, 10, 48),
+    new THREE.TorusGeometry(34, 3, 10, 48),
     new THREE.MeshBasicMaterial({ color: 0x2f7bff, transparent: true, opacity: 0.9, depthWrite: false }),
   )
   targetRing.rotation.x = -Math.PI / 2
-  targetRing.position.y = 0.02
+  targetRing.position.y = 3
   targetGroup.add(targetRing)
 
   const targetBeam = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.008, 0.008, 2.5, 8),
+    new THREE.CylinderGeometry(1.2, 1.2, 320, 8),
     new THREE.MeshBasicMaterial({ color: 0x2f7bff, transparent: true, opacity: 0.35, depthWrite: false }),
   )
-  targetBeam.position.y = 1.25
+  targetBeam.position.y = 160
   targetGroup.add(targetBeam)
 
   const markerGroup = new THREE.Group()
-  scene.add(markerGroup)
+  root.add(markerGroup)
 
   return {
     renderer,
+    labelRenderer,
     scene,
     camera,
     controls,
     gantryBeam,
-    carriage,
-    rail,
-    tool,
+    rig,
+    shaft,
+    hub,
+    cross,
     fingerL,
     fingerR,
     carried,
-    lift,
+    plate,
+    supports,
+    drone,
     droneBattery,
     droneLed: droneLedMaterial,
-    propPivots,
+    propRigs,
     centerPads,
     propClamps,
     slotBatteries,
@@ -654,9 +605,11 @@ function buildScene(host: HTMLDivElement): SceneContext {
     targetRing,
     targetBeam,
     markerGroup,
-    visual: props.axes.slice(0, 8),
+    uavLabel,
+    visual: Array.from({ length: 8 }, (_, index) => Number(props.axes[index] ?? 0)),
     jawVisual: props.jaw,
     foldVisual: props.propFold,
+    spin: 0,
     flashUntil: 0,
     raf: 0,
     last: performance.now(),
@@ -666,14 +619,30 @@ function buildScene(host: HTMLDivElement): SceneContext {
 }
 
 /* ---------------- 每帧同步 ---------------- */
+
+const UP = new THREE.Vector3(0, 1, 0)
+const AV = new THREE.Vector3()
+const BV = new THREE.Vector3()
+const DV = new THREE.Vector3()
+
+function limb(mesh: THREE.Mesh, a: THREE.Vector3, b: THREE.Vector3): void {
+  DV.subVectors(b, a)
+  const length = DV.length() || 0.001
+  mesh.position.addVectors(a, b).multiplyScalar(0.5)
+  mesh.quaternion.setFromUnitVectors(UP, DV.normalize())
+  mesh.scale.set(1, length, 1)
+}
+
 function syncScene(dt: number): void {
   const c = ctx
   if (!c) return
+  const now = performance.now()
 
   for (let i = 0; i < 8; i += 1) {
-    const diff = Number(props.axes[i] ?? 0) - c.visual[i]
+    const target = Number(props.axes[i] ?? 0)
+    const diff = target - c.visual[i]
     c.visual[i] += diff * Math.min(1, dt * 14)
-    if (Math.abs(diff) < 0.01) c.visual[i] = Number(props.axes[i] ?? 0)
+    if (Math.abs(diff) < 0.02) c.visual[i] = target
   }
   c.jawVisual += (props.jaw - c.jawVisual) * Math.min(1, dt * 12)
   c.foldVisual += (props.propFold - c.foldVisual) * Math.min(1, dt * 8)
@@ -681,51 +650,81 @@ function syncScene(dt: number): void {
   const worldX = mapX(c.visual[0])
   const worldZ = mapDepth(c.visual[1])
   const worldY = mapHeight(c.visual[2])
+  const liftY = mapLift(c.visual[3])
 
+  const k1 = 1 - 0.6 * THREE.MathUtils.clamp(c.visual[6], 0, 150) / 150
+  const k2 = 1 - 0.6 * THREE.MathUtils.clamp(c.visual[7], 0, 150) / 150
+  const pk = 0.55 + 0.45 * (k1 + k2) / 2
+
+  /* 横梁 / 滑台 / 机械臂 */
   c.gantryBeam.position.z = worldZ
-  c.carriage.position.set(worldX, BEAM_Y, worldZ)
-  c.tool.position.set(worldX, worldY, worldZ)
+  c.rig.position.set(worldX, 0, worldZ)
 
-  const railTop = BEAM_Y - 0.1
-  const railBottom = worldY + 0.12
-  c.rail.scale.y = Math.max(0.18, railTop - railBottom)
-  c.rail.position.set(worldX, (railTop + railBottom) / 2, worldZ)
+  const shaftTop = BEAM_Y - 24
+  const shaftBottom = Math.min(shaftTop - 12, worldY + 52)
+  c.shaft.scale.y = Math.max(12, shaftTop - shaftBottom)
+  c.shaft.position.y = (shaftTop + shaftBottom) / 2
 
-  const gap = 0.06 + c.jawVisual * 0.085
-  c.fingerL.position.x = -gap
-  c.fingerR.position.x = gap
-
-  c.lift.position.y = mapLift(c.visual[3])
-
-  const centerGapX = THREE.MathUtils.mapLinear(c.visual[4], -100, 100, 0.94, 0.61)
-  c.centerPads[0].position.x = -centerGapX
-  c.centerPads[1].position.x = centerGapX
-  const centerGapZ = THREE.MathUtils.mapLinear(c.visual[5], -100, 100, 0.78, 0.51)
-  c.centerPads[2].position.z = centerGapZ
-  c.centerPads[3].position.z = -centerGapZ
-
-  const clampGapX = THREE.MathUtils.mapLinear(c.visual[6], -80, 80, 0.95, 0.65)
-  c.propClamps[0].position.x = -clampGapX
-  c.propClamps[1].position.x = clampGapX
-  const clampGapZ = THREE.MathUtils.mapLinear(c.visual[7], -80, 80, 0.78, 0.58)
-  c.propClamps[2].position.z = clampGapZ
-  c.propClamps[3].position.z = -clampGapZ
-
-  c.slotBatteries.forEach((mesh, index) => {
-    mesh.visible = Boolean(props.slots[index])
-  })
-  c.droneBattery.visible = props.uavBattery
+  const fingerOffset = 27 + c.jawVisual * 19
+  c.hub.position.y = worldY + 46
+  c.cross.position.y = worldY + 30
+  c.cross.scale.x = fingerOffset * 2 + 9
+  c.fingerL.position.set(-fingerOffset, worldY + 17, 0)
+  c.fingerR.position.set(fingerOffset, worldY + 17, 0)
+  c.carried.position.y = worldY + 14
   c.carried.visible = Boolean(props.carrying)
   if (props.carrying) {
     const carriedMaterial = c.carried.material as THREE.MeshStandardMaterial
     carriedMaterial.color.set(props.carrying === 'uav' ? 0x4aa8ff : 0x58d0ff)
   }
 
-  for (let i = 0; i < c.propPivots.length; i += 1) {
-    c.propPivots[i].rotation.y = (i % 2 === 0 ? 1 : -1) * c.foldVisual * 0.82
+  /* 停机坪升降 */
+  c.plate.position.y = liftY + 21
+  c.supports.forEach((support) => {
+    support.scale.y = Math.max(0.001, liftY)
+    support.position.y = 16 + liftY / 2
+    support.visible = liftY > 1
+  })
+  c.drone.position.y = liftY + 26
+  c.drone.visible = props.hasUav
+  c.uavLabel.visible = props.hasUav
+  c.uavLabel.position.set(mapX(ARM_POSES.uav.x) + 210, liftY + 150, mapDepth(ARM_POSES.uav.y))
+
+  /* 归中 / 收桨 */
+  const padX = THREE.MathUtils.mapLinear(THREE.MathUtils.clamp(c.visual[4], 0, 100), 0, 100, 168, 76)
+  const padZ = THREE.MathUtils.mapLinear(THREE.MathUtils.clamp(c.visual[5], 0, 100), 0, 100, 132, 86)
+  c.centerPads[0].position.set(-padX, 14, 0)
+  c.centerPads[1].position.set(padX, 14, 0)
+  c.centerPads[2].position.set(0, 14, -padZ)
+  c.centerPads[3].position.set(0, 14, padZ)
+
+  const clampX = THREE.MathUtils.mapLinear(THREE.MathUtils.clamp(c.visual[6], 0, 100), 0, 100, 178, 116)
+  const clampZ = THREE.MathUtils.mapLinear(THREE.MathUtils.clamp(c.visual[7], 0, 100), 0, 100, 142, 96)
+  c.propClamps[0].position.set(-clampX, 19, 0)
+  c.propClamps[1].position.set(clampX, 19, 0)
+  c.propClamps[2].position.set(0, 19, -clampZ)
+  c.propClamps[3].position.set(0, 19, clampZ)
+
+  /* 无人机机臂 + 桨盘 */
+  const spinning = Boolean(props.hasUav && props.uavOn)
+  if (spinning) c.spin += dt * 42
+  for (const prop of c.propRigs) {
+    const tx = prop.sx * 140 * k1
+    const tz = prop.sz * 100 * k2
+    limb(prop.arm, AV.set(prop.sx * 40, 44, prop.sz * 28), BV.set(tx, 48, tz))
+    prop.motor.position.set(tx, 52, tz)
+    prop.pivot.position.set(tx, 64, tz)
+    prop.pivot.scale.set(pk, 1, pk)
+    prop.pivot.rotation.y = (prop.sx * prop.sz > 0 ? 1 : -1) * (c.spin + c.foldVisual * 0.82)
   }
 
-  const now = performance.now()
+  /* 电池 */
+  c.slotBatteries.forEach((battery, index) => {
+    battery.visible = Boolean(props.slots[index])
+  })
+  c.droneBattery.visible = props.hasUav && props.uavBattery
+
+  /* 指示灯 */
   const flashing = now < c.flashUntil
   if (props.pressing || props.matching) {
     c.flashUntil = Math.max(c.flashUntil, now + 180)
@@ -737,11 +736,12 @@ function syncScene(dt: number): void {
       : 0.4
   c.droneLed.color.set(props.uavOn ? 0x1fd18f : 0x9fb2c8)
 
+  /* 目标点位 */
   if (props.target) {
     c.targetGroup.visible = true
-    c.targetGroup.position.set(mapX(props.target.x), 0.13, mapDepth(props.target.y))
+    c.targetGroup.position.set(mapX(props.target.x), 2, mapDepth(props.target.y))
     const scale = 1 + Math.sin(now * 0.006) * 0.065
-    c.targetRing.scale.set(scale, scale, scale)
+    c.targetRing.scale.setScalar(scale)
     const beamMaterial = c.targetBeam.material as THREE.MeshBasicMaterial
     beamMaterial.opacity = 0.18 + Math.abs(Math.sin(now * 0.004)) * 0.3
   } else {
@@ -753,24 +753,12 @@ function syncScene(dt: number): void {
 function rebuildMarkers(): void {
   const c = ctx
   if (!c) return
-  for (const child of [...c.markerGroup.children]) {
-    c.markerGroup.remove(child)
-    const mesh = child as THREE.Mesh
-    mesh.geometry?.dispose()
-    const material = mesh.material as THREE.Material | THREE.Material[] | undefined
-    if (Array.isArray(material)) {
-      material.forEach((item) => item.dispose())
-    } else if (material) {
-      const spriteMaterial = material as THREE.SpriteMaterial
-      spriteMaterial.map?.dispose()
-      spriteMaterial.dispose()
-    }
-  }
+  c.markerGroup.clear()
 
   const active = props.markers.filter((marker) => marker.active)
   for (const marker of active) {
     const ring = new THREE.Mesh(
-      new THREE.RingGeometry(0.3, 0.39, 40),
+      new THREE.RingGeometry(34, 44, 40),
       new THREE.MeshBasicMaterial({
         color: 0xf59e0b,
         transparent: true,
@@ -781,17 +769,18 @@ function rebuildMarkers(): void {
       }),
     )
     ring.rotation.x = -Math.PI / 2
-    ring.position.set(mapX(marker.x), 0.32, mapDepth(marker.y))
+    ring.position.set(mapX(marker.x), 8, mapDepth(marker.y))
     ring.renderOrder = 55
     c.markerGroup.add(ring)
 
-    const label = makePillLabel(marker.name, 0.84, '#f59e0b')
-    label.position.set(mapX(marker.x), 0.64, mapDepth(marker.y))
+    const label = makeLabel(marker.name)
+    label.position.set(mapX(marker.x), 64, mapDepth(marker.y))
     c.markerGroup.add(label)
   }
 }
 
 /* ---------------- 视角 ---------------- */
+
 function tweenCamera(position: THREE.Vector3, target: THREE.Vector3, duration = 700): void {
   const c = ctx
   if (!c) return
@@ -805,46 +794,52 @@ function tweenCamera(position: THREE.Vector3, target: THREE.Vector3, duration = 
   }
 }
 
-function setView(view: SceneView): void {
+function setView(view: SceneView, instant = false): void {
   const c = ctx
   if (!c) return
   const presets: Record<SceneView, [number[], number[]]> = {
-    iso: [[6.3, 5.5, 8.7], [0, 1.25, 0.05]],
-    top: [[0.01, 9.2, 0.02], [0, 0, 0]],
-    front: [[0, 2.6, 9.2], [0, 1.2, 0]],
+    front: [[0, 520, 1650], [40, 130, 20]],
+    top: [[40, 2200, 240], [40, 0, 0]],
+    side: [[1850, 620, 160], [0, 150, 0]],
+    iso: [[1050, 900, 1350], [40, 100, 0]],
   }
-  const [position, target] = presets[view]
-  tweenCamera(
-    new THREE.Vector3(position[0], position[1], position[2]),
-    new THREE.Vector3(target[0], target[1], target[2]),
-  )
+  const [offset, target] = presets[view]
+  const fit = Math.max(1, 1.5 / c.camera.aspect)
+  const targetV = new THREE.Vector3(target[0], target[1], target[2])
+  const position = targetV
+    .clone()
+    .add(new THREE.Vector3(offset[0], offset[1], offset[2]).multiplyScalar(fit))
+
+  if (instant) {
+    c.camera.position.copy(position)
+    c.controls.target.copy(targetV)
+    c.controls.update()
+    return
+  }
+  tweenCamera(position, targetV)
 }
 
 function focusOn(x: number, y: number): void {
-  const worldX = mapX(x)
-  const worldZ = mapDepth(y)
-  const focus = new THREE.Vector3(worldX * 0.78, 1.15, worldZ * 0.78)
-  const direction = new THREE.Vector3(
-    worldX > 0.25 ? -0.58 : 0.58,
-    1.05,
-    worldZ > 0.25 ? -0.82 : 0.82,
-  ).normalize()
-  const distance = 9.8
-  const position = focus.clone().addScaledVector(direction, distance)
-  tweenCamera(position, focus)
+  const c = ctx
+  if (!c) return
+  const focus = new THREE.Vector3(mapX(x) * 0.7, 140, mapDepth(y) * 0.7)
+  const direction = new THREE.Vector3(x > 0 ? -0.5 : 0.5, 0.95, y > 0 ? -0.7 : 0.7).normalize()
+  tweenCamera(focus.clone().addScaledVector(direction, 1150), focus)
 }
 
 defineExpose({ setView, focusOn })
 
 /* ---------------- 生命周期 ---------------- */
+
 function resize(): void {
   const c = ctx
-  const host = hostEl.value
+  const host = hostElRef.value
   if (!c || !host) return
   const width = host.clientWidth
   const height = host.clientHeight
   if (!width || !height) return
   c.renderer.setSize(width, height, false)
+  c.labelRenderer.setSize(width, height)
   c.camera.aspect = width / height
   c.camera.updateProjectionMatrix()
 }
@@ -865,11 +860,12 @@ function loop(now: number): void {
   syncScene(dt)
   c.controls.update()
   c.renderer.render(c.scene, c.camera)
+  c.labelRenderer.render(c.scene, c.camera)
   c.raf = requestAnimationFrame(loop)
 }
 
 onMounted(() => {
-  const host = hostEl.value
+  const host = hostElRef.value
   if (!host) return
   ctx = buildScene(host)
   ctx.controls.addEventListener('start', () => {
@@ -877,6 +873,7 @@ onMounted(() => {
   })
   rebuildMarkers()
   resize()
+  setView('front', true)
   ctx.observer = new ResizeObserver(resize)
   ctx.observer.observe(host)
   ctx.raf = requestAnimationFrame(loop)
@@ -894,17 +891,18 @@ onBeforeUnmount(() => {
   c.scene.traverse((object) => {
     const mesh = object as THREE.Mesh
     mesh.geometry?.dispose()
-    const meshMaterial = mesh.material as THREE.Material | THREE.Material[] | undefined
-    if (Array.isArray(meshMaterial)) meshMaterial.forEach((item) => item.dispose())
-    else meshMaterial?.dispose()
+    const material = mesh.material as THREE.Material | THREE.Material[] | undefined
+    if (Array.isArray(material)) material.forEach((item) => item.dispose())
+    else material?.dispose()
   })
+  c.labelRenderer.domElement.remove()
   c.renderer.dispose()
   c.renderer.domElement.remove()
 })
 </script>
 
 <template>
-  <div ref="hostEl" class="arm-scene" />
+  <div ref="hostElRef" class="arm-scene" />
 </template>
 
 <style scoped>
@@ -917,5 +915,31 @@ onBeforeUnmount(() => {
   display: block;
   width: 100%;
   height: 100%;
+}
+
+.arm-scene :deep(.arm-label) {
+  padding: 2px 10px;
+  border: 1px solid #bcd5f7;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.93);
+  color: #1b3d8f;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  pointer-events: auto;
+  box-shadow: 0 3px 10px rgba(42, 107, 255, 0.2);
+  transition:
+    background 0.15s,
+    color 0.15s,
+    border-color 0.15s;
+}
+
+.arm-scene :deep(.arm-label:hover) {
+  border-color: #2a6bff;
+  background: #2a6bff;
+  color: #fff;
 }
 </style>

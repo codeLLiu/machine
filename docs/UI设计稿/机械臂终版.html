@@ -1,0 +1,980 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>机巢调试台</title>
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+}}
+</script>
+<style>
+:root{--bg:#eaf3ff;--card:rgba(255,255,255,.80);--line:#d3e2f8;--ink:#0f2a4d;--mut:#6b82a3;--pri:#2a6bff;--pri2:#16b6ff;--ok:#12b886;--warn:#f59f00;--err:#f03e3e}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.5 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink);background:linear-gradient(160deg,#e6f0ff,#f6faff 50%,#dfeeff) fixed;min-height:100vh}
+button{font:inherit;cursor:pointer;color:inherit}
+code,.mono{font-family:ui-monospace,Menlo,Consolas,monospace}
+.top{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:12px 20px;background:rgba(255,255,255,.7);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:20}
+.brand{display:flex;gap:12px;align-items:center}
+.logo{width:36px;height:36px;border-radius:11px;background:linear-gradient(135deg,var(--pri),var(--pri2));box-shadow:0 4px 14px rgba(42,107,255,.35);position:relative}
+.logo:after{content:"";position:absolute;inset:9px;border:2.5px solid #fff;border-radius:4px}
+.brand h1{margin:0;font-size:18px}.brand p{margin:0;color:var(--mut);font-size:12px}
+.conn{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.conn input{width:320px;max-width:60vw;padding:7px 11px;border:1px solid var(--line);border-radius:10px;background:#fff;font:inherit}
+.conn input:disabled{background:#f1f5fb;color:#9bb}
+.seg{display:flex;background:#e4eefc;border-radius:10px;padding:3px}
+.seg button{border:0;background:none;padding:5px 14px;border-radius:8px;color:var(--mut)}
+.seg button.on{background:#fff;color:var(--pri);font-weight:600;box-shadow:0 2px 6px rgba(42,107,255,.15)}
+.pill{padding:3px 11px;border-radius:99px;background:#e3f6ee;color:#0b8a63;font-size:12px;font-weight:600}
+.pill.real{background:#fff1d6;color:#a86a00}
+.grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px;padding:16px 20px;max-width:1560px;margin:auto;align-items:start}
+.sticky{position:sticky;top:76px}
+@media(max-width:1020px){.grid{grid-template-columns:1fr}.sticky{position:static}}
+.card{background:var(--card);backdrop-filter:blur(10px);border:1px solid #fff;box-shadow:0 8px 30px rgba(42,107,255,.10);border-radius:18px;padding:14px 16px;margin-bottom:16px}
+.card-h{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.card-h h2{margin:0;font-size:16px}.card-h h2 small{color:var(--mut);font-weight:400;margin-left:6px}
+.mockonly{font-size:12px;color:var(--mut)}
+
+/* 3D 舞台 */
+.stagewrap{position:relative;border-radius:14px;overflow:hidden;background:radial-gradient(ellipse at 50% 20%,#fbfdff 0%,#e6f0ff 55%,#cfe2fb 100%)}
+#stage{position:relative;width:100%;aspect-ratio:1.3/1;min-height:360px;max-height:calc(100vh - 230px)}
+#stage canvas{display:block;outline:none}
+.views{position:absolute;right:10px;top:10px;display:flex;gap:4px;background:rgba(255,255,255,.75);backdrop-filter:blur(8px);border:1px solid #fff;border-radius:10px;padding:3px;z-index:3}
+.views button{border:0;background:none;padding:3px 10px;border-radius:7px;font-size:12px;color:var(--mut);font-weight:600}
+.views button:hover{background:#fff;color:var(--pri)}
+#stageMsg{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--mut);padding:20px;z-index:2;pointer-events:none}
+#stageMsg.err{color:var(--err)}
+.lab3d{background:rgba(255,255,255,.93);border:1px solid #bcd5f7;border-radius:99px;padding:2px 10px;font-size:12px;font-weight:700;color:#1b3d8f;cursor:pointer;pointer-events:auto;white-space:nowrap;box-shadow:0 3px 10px rgba(42,107,255,.2);transition:background .15s,color .15s;user-select:none}
+.lab3d:hover{background:var(--pri);color:#fff;border-color:var(--pri)}
+
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.chip{background:#fff;border:1px solid var(--line);border-radius:99px;padding:2px 11px;font-size:12px;color:var(--mut)}
+.chip b{color:var(--ink);margin-left:4px}
+.hint{margin:8px 0 0;color:var(--mut);font-size:12px}
+.tabs{display:flex;gap:4px;background:#e4eefc;border-radius:12px;padding:4px;overflow-x:auto}
+.tabs button{flex:1;border:0;background:none;padding:8px 8px;border-radius:9px;color:var(--mut);font-weight:600;white-space:nowrap;position:relative}
+.tabs button.on{background:#fff;color:var(--pri);box-shadow:0 2px 8px rgba(42,107,255,.15)}
+.tabs.sm{display:inline-flex;background:#eef4fd}
+.tabs.sm button{padding:4px 14px;font-size:13px;flex:none}
+.bdg{display:inline-block;min-width:17px;height:17px;line-height:17px;padding:0 5px;margin-left:5px;border-radius:99px;background:var(--err);color:#fff;font-size:11px;font-weight:700;text-align:center;vertical-align:1px}
+.pane{margin-top:14px}.pane[hidden],[hidden]{display:none!important}
+.grp{margin-bottom:14px}.grp h3{margin:0 0 8px;font-size:13px;color:var(--mut);display:flex;align-items:center;gap:8px}
+.grp h3:after{content:"";flex:1;height:1px;background:var(--line)}
+.cmds{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px}
+.cmd{position:relative;text-align:left;background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 11px;display:flex;flex-direction:column;gap:1px;transition:.15s}
+.cmd:hover{border-color:var(--pri);box-shadow:0 4px 14px rgba(42,107,255,.15);transform:translateY(-1px)}
+.cmd b{font-size:13.5px}.cmd code{font-size:11.5px;color:var(--pri)}.cmd small{font-size:11.5px;color:var(--mut);line-height:1.3}
+.cmd .v{position:absolute;right:8px;top:6px;font-style:normal;font-size:11px;color:var(--ok);font-weight:700}
+.cmd.running{border-color:var(--pri);background:#eef4ff;animation:pulse 1s infinite}
+.cmd.fok{border-color:var(--ok);background:#effbf6}.cmd.ferr{border-color:var(--err);background:#fff2f2}
+@keyframes pulse{50%{box-shadow:0 0 0 4px rgba(42,107,255,.18)}}
+body.busy .cmd:not(.running){opacity:.5;pointer-events:none}
+.seq{background:linear-gradient(135deg,#f0f6ff,#e6f3ff);border:1px dashed #b7d2f7;border-radius:12px;padding:9px 12px;margin-bottom:10px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.seq>span.t{font-weight:600;font-size:13px;margin-right:4px}
+.seq i{color:var(--mut);font-style:normal}
+.seq code{background:#fff;border:1px solid var(--line);border-radius:6px;padding:0 6px;font-size:12px}
+.btn{border:1px solid var(--line);background:#fff;border-radius:9px;padding:5px 12px}
+.btn:hover{border-color:var(--pri);color:var(--pri)}
+.btn.pri{background:linear-gradient(135deg,var(--pri),var(--pri2));color:#fff;border:0}
+.btn.danger{background:var(--err);color:#fff;border:0}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.custom{display:flex;gap:8px;margin-top:6px}
+.custom input{flex:1;padding:7px 11px;border:1px solid var(--line);border-radius:10px;font:inherit}
+.tool{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px;font-size:13px}
+.tool .sp{flex:1}.tool .mut{color:var(--mut);font-size:12px}
+
+/* 点动：游戏手柄 */
+.pad{background:linear-gradient(160deg,#16213a,#0c1322);border:1px solid #2a3a5e;border-radius:18px;padding:14px;color:#cfe3ff;box-shadow:0 10px 28px rgba(10,20,50,.28),inset 0 1px 0 rgba(255,255,255,.05);margin-bottom:12px}
+.pad-h{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.pad-h b{font-size:14px;color:#c4d4ee}
+.pad-h .spd{font-size:13px;color:#4cc9ff;font-weight:700;font-family:ui-monospace,Menlo,Consolas,monospace;display:flex;align-items:center;gap:8px}
+.pad-h .spd input{width:90px;accent-color:#4cc9ff}
+.pgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.pbtn{background:#1f2a40;border:1px solid #38486b;border-radius:14px;padding:14px 6px;color:#7fd0ff;font-weight:700;font-size:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;user-select:none;-webkit-user-select:none;touch-action:none;transition:background .12s,border-color .12s,box-shadow .12s,transform .08s}
+.pbtn small{color:#8b9bb8;font-weight:400;font-size:11px;font-family:ui-monospace,Menlo,Consolas,monospace}
+.pbtn.z{color:#ffd24a}
+.pbtn:hover{border-color:#4cc9ff;background:#25324d}
+.pbtn.on{background:linear-gradient(135deg,#2a6bff,#16b6ff);color:#fff;border-color:#9be6ff;box-shadow:0 0 0 3px rgba(76,201,255,.35),0 0 20px rgba(76,201,255,.5);transform:scale(.97)}
+.pbtn.on small{color:#e3f6ff}
+.pbtn.z.on{background:linear-gradient(135deg,#f59f00,#ffd24a);color:#2b1d00;border-color:#ffe38a;box-shadow:0 0 0 3px rgba(255,210,74,.35),0 0 20px rgba(255,210,74,.45)}
+.pbtn.z.on small{color:#5a3f00}
+.pcenter{background:#060b16;border:1px solid #1d2842;border-radius:14px;display:grid;place-items:center;text-align:center;color:#9fb4d6;font-size:13px;line-height:1.5;padding:8px;min-height:64px}
+.pcenter.live{color:#4cc9ff;border-color:#2d6a8f;box-shadow:inset 0 0 14px rgba(76,201,255,.25)}
+.preads{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
+.rd{background:#0c1424;border:1px solid #1f2d4b;border-radius:12px;padding:6px 10px}
+.rd span{font-size:11px;color:#8b9bb8;display:block}
+.rd em{font-style:normal;font-size:18px;font-weight:700;color:#e5f0ff;font-family:ui-monospace,Menlo,Consolas,monospace}
+.bar{height:6px;background:#26334f;border-radius:9px;overflow:hidden;margin-top:3px}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,#16b6ff,#2a6bff);width:0}
+.arow{display:grid;grid-template-columns:1.1fr 1fr auto;gap:10px;align-items:center;padding:8px 0;border-top:1px solid #1f2d4b}
+.arow:first-of-type{border-top:0}
+.arow .an b{display:block;font-size:13px;color:#d6e4fb}
+.arow .an span{font-size:11.5px;color:#8b9bb8}.arow .an em{font-style:normal;color:#e5f0ff;font-weight:700}
+.abtns{display:flex;gap:6px}
+.abtns .pbtn{padding:8px 10px;min-width:92px;flex-direction:row;gap:6px;font-size:13px}
+@media(max-width:560px){.arow{grid-template-columns:1fr}.abtns .pbtn{flex:1}}
+body.busy .pbtn{opacity:.5}
+
+.axgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.ax{background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 11px}
+.ax .n{font-size:11px;color:var(--mut)}.ax .nm{font-size:12.5px;font-weight:600}
+.ax .val{font-size:22px;font-weight:700;color:var(--pri);font-family:ui-monospace,Menlo,Consolas,monospace}
+.ax .dl{font-size:12px;font-family:ui-monospace,monospace;color:var(--mut)}.dl.up{color:var(--ok)}.dl.down{color:var(--err)}
+.tbl{max-height:380px;overflow:auto;border:1px solid var(--line);border-radius:12px;background:#fff}
+.tbl table{width:100%;border-collapse:collapse;font-size:13px}
+.tbl th{position:sticky;top:0;background:#eef4ff;text-align:left;padding:7px 9px;font-size:12px;color:var(--mut)}
+.tbl td{padding:5px 9px;border-top:1px solid #eef3fb}
+.pin{width:86px;padding:4px 7px;border:1px solid var(--line);border-radius:8px;font:inherit;font-family:ui-monospace,monospace}
+.pin.dirty{border-color:var(--warn);background:#fff9ea}.diff{color:var(--warn);font-weight:700}
+.acts{white-space:nowrap}.acts button{border:1px solid var(--line);background:#fff;border-radius:7px;padding:2px 8px;font-size:12px;margin-right:3px}
+.acts button.pri{background:var(--pri);color:#fff;border-color:var(--pri)}.acts button:disabled{opacity:.35}
+.dev{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+#log{max-height:calc(100vh - 300px);min-height:260px;overflow:auto;font-size:12px}
+#log.onlyerr .lg:not(.err){display:none}
+.lg{border-left:3px solid var(--ok);background:#fff;border-radius:8px;padding:5px 9px;margin-bottom:6px}
+.lg.err{border-color:var(--err);background:#fff6f6}
+.lg .h{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.lg .m{font-weight:700;color:var(--pri);font-size:11px}.lg .t{color:var(--mut);margin-left:auto;font-size:11px}
+.lg pre{margin:2px 0 0;white-space:pre-wrap;word-break:break-all;font-size:11.5px;color:#34507a}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);display:flex;flex-direction:column;gap:6px;align-items:center;z-index:50;pointer-events:none}
+#toast div{background:#0f2a4d;color:#fff;padding:8px 16px;border-radius:99px;box-shadow:0 8px 24px rgba(0,0,0,.2);animation:in .2s}
+#toast .err{background:var(--err)}#toast .ok{background:#0b8a63}#toast .warn{background:#b97800}
+@keyframes in{from{opacity:0;transform:translateY(8px)}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="logo"></span><div><h1>机巢调试台</h1><p>单步调试 · 点动调试 · 功能调试 · 坐标 · 日志</p></div></div>
+  <div class="conn">
+    <div class="seg" id="modeSeg"><button data-m="mock" class="on">模拟</button><button data-m="real">实机</button></div>
+    <input id="baseUrl" placeholder="接口地址，如 http://192.168.10.188:7000（留空=同源）" disabled>
+    <span class="pill" id="connPill">模拟模式</span>
+  </div>
+</header>
+
+<main class="grid">
+  <!-- 左：3D 画面（吸顶） -->
+  <section class="sticky">
+    <div class="card">
+      <div class="card-h">
+        <h2>机巢 3D 示意<small>正面视角 · 无人机居中</small></h2>
+        <label class="mockonly"><input type="checkbox" id="hasUav" checked> 停机坪有无人机（模拟）</label>
+      </div>
+      <div class="stagewrap">
+        <div id="stage"></div>
+        <div class="views" id="views">
+          <button data-v="front">正面</button><button data-v="top">俯视</button><button data-v="side">侧视</button><button data-v="iso">斜视</button>
+        </div>
+        <div id="stageMsg">正在加载 3D 引擎…</div>
+      </div>
+      <div class="chips" id="chips"></div>
+      <p class="hint">左键旋转 · 右键平移 · 滚轮缩放。点击场景里的标签（HOME / 电池仓 / M400 / WORK ZERO）会直接发送对应的单步指令。实机模式下机械臂按轴坐标示意。</p>
+    </div>
+  </section>
+
+  <!-- 右：5 个 tab -->
+  <section>
+    <div class="card">
+      <div class="tabs" id="mainTabs">
+        <button data-t="step" class="on">单步调试</button>
+        <button data-t="jog">点动调试</button>
+        <button data-t="func">功能调试</button>
+        <button data-t="coord">坐标</button>
+        <button data-t="log">日志<span class="bdg" id="logBdg" hidden>0</span></button>
+      </div>
+
+      <div class="pane" id="pane-step"></div>
+
+      <div class="pane" id="pane-jog" hidden>
+        <div class="tool">
+          <label><input type="checkbox" id="lockMode"> 锁定模式（鼠标点一下开始，再点停止）</label>
+          <span class="sp"></span>
+          <button class="btn danger" id="stopAll">全部停止（空格）</button>
+        </div>
+
+        <div class="pad" id="padMain">
+          <div class="pad-h">
+            <b>机械臂三维微分操纵盘 (轴 0~2)</b>
+            <span class="spd" id="spdMock">微分步长 <input type="range" id="spd" min="1" max="10" step="0.5" value="4"><span id="spdV">4.0 /帧</span></span>
+            <span class="spd" id="spdReal" hidden>步长由设备决定</span>
+          </div>
+          <div class="pgrid" id="pgrid"></div>
+          <div class="preads" id="preads"></div>
+        </div>
+
+        <div class="pad" id="padAux">
+          <div class="pad-h"><b>升降 / 归中 / 收桨 (轴 3~7)</b></div>
+          <div id="auxRows"></div>
+        </div>
+
+        <p class="hint">按住移动，松开急停（POST /api/jobDebug：按下 enable=true，松开 enable=false，无速度参数）。键盘：W/S 前后、A/D 左右、Q/E 下上、R/F 升降平台上下，空格全部停止；在输入框里打字时不生效。</p>
+      </div>
+
+      <div class="pane" id="pane-func" hidden></div>
+
+      <div class="pane" id="pane-coord" hidden>
+        <div class="tool">
+          <div class="tabs sm" id="coordTabs"><button data-t="axes" class="on">批量获取坐标</button><button data-t="init">初始坐标</button></div>
+          <span class="sp"></span>
+        </div>
+
+        <div id="pane-axes">
+          <div class="tool">
+            <button class="btn pri" id="axRefresh">批量获取坐标</button>
+            <label><input type="checkbox" id="autoRefresh" checked> 单步/功能调试后自动获取</label>
+            <span class="sp"></span><span class="mut" id="axTime">尚未获取</span>
+          </div>
+          <div class="axgrid" id="axGrid"></div>
+          <p class="hint">GET /api/getAxisPosition：作业完成后各轴（元器件）的当前坐标，角标为较上一次获取的变化量。</p>
+        </div>
+
+        <div id="pane-init" hidden>
+          <div class="tool">
+            <button class="btn pri" id="initLoad">读取初始坐标</button>
+            <input id="initQ" class="pin" style="width:160px" placeholder="搜索名称 / ID">
+            <span class="sp"></span><span class="mut">橙色=实时≠默认；输入框橙底=未写入</span>
+          </div>
+          <div class="tbl"><table><thead><tr><th>名称</th><th>ID</th><th>默认</th><th>实时坐标</th><th>操作</th></tr></thead><tbody id="initBody"></tbody></table></div>
+          <p class="hint">GET /api/getInitialPosition + POST /api/setInitialPosition。初始坐标是机械臂各点位坐标，清单由接口返回，页面不写死；「取当前」会按名称对应到轴并读取当前轴坐标。</p>
+        </div>
+      </div>
+
+      <div class="pane" id="pane-log" hidden>
+        <div class="tool">
+          <label><input type="checkbox" id="logErrOnly"> 仅看失败</label>
+          <span class="sp"></span>
+          <span class="mut" id="logCount">0 条</span>
+          <button class="btn" id="logClear">清空</button>
+        </div>
+        <div id="log"></div>
+      </div>
+    </div>
+  </section>
+</main>
+<div id="toast"></div>
+
+<script type="module">
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const time=()=>new Date().toLocaleTimeString('zh-CN',{hour12:false});
+
+/* ================= 数据定义 ================= */
+const AXES=[
+ {n:0,name:'机械臂 X 轴',neg:'左移',pos:'右移',ic:['◀','▶'],min:-600,max:600},
+ {n:1,name:'机械臂 Y 轴',neg:'后移',pos:'前移',ic:['▼','▲'],min:-400,max:400},
+ {n:2,name:'机械臂 Z 轴',neg:'下移',pos:'上移',ic:['▼','▲'],min:0,max:360},
+ {n:3,name:'升降平台',neg:'下移',pos:'上移',ic:['▼','▲'],min:0,max:200},
+ {n:4,name:'归中 X 轴',neg:'向外',pos:'向内',ic:['◀','▶'],min:0,max:120},
+ {n:5,name:'归中 Y 轴',neg:'向外',pos:'向内',ic:['◀','▶'],min:0,max:120},
+ {n:6,name:'收桨 X 轴',neg:'向外',pos:'向内',ic:['◀','▶'],min:0,max:150},
+ {n:7,name:'收桨 Y 轴',neg:'向外',pos:'向内',ic:['◀','▶'],min:0,max:150},
+];
+const STEP=[
+ {g:'停机坪',items:[
+  ['requestLand','停机坪升起','无飞机'],['takeoffClosing','停机坪下降','无飞机'],
+  ['requestTakeoff','升起并松开起落架','有飞机'],['requestLandClose','归中并下降','有飞机'],
+  ['liftUp','停机坪升起状态','—']]},
+ {g:'机械臂移动',items:[
+  ['armToHome','移至 Home 点','不在原点则先回工作原点'],
+  ['armHomeToZero','Home → 工作区原点','机械臂须在 Home 点'],
+  ['armWorkToZero','工作区 → 工作区原点','机械臂须在工作区'],
+  ['armToBattery1','移至电池仓 1 号位','不在原点则先回工作原点'],
+  ['armToBattery2','移至电池仓 2 号位','不在原点则先回工作原点'],
+  ['armToBattery3','移至电池仓 3 号位','不在原点则先回工作原点'],
+  ['armToUav','移至 M400 上方','不在原点则先回工作原点']]},
+ {g:'夹爪取放',items:[
+  ['jawGrabFromBattSlot','抓取电池仓电池','机械臂已在电池仓上方'],
+  ['jawReleaseToBattSlot','放下电池到电池仓','机械臂已在电池仓上方'],
+  ['jawGrabFromUav','抓取 M400 电池','机械臂已在无人机上方'],
+  ['jawReleaseToUav','放下电池到 M400','机械臂已在无人机上方'],
+  ['jawUavPower','M400 电池按键开关机','已在无人机上方；短按接长按 3 秒'],
+  ['jawUavMatch','M400 长按 5 秒对频','不在原点则先回工作原点'],
+  ['jawRelease','释放夹爪','—'],['jawFixed','紧闭夹爪','—']]},
+ {g:'归中 / 收桨',items:[
+  ['center','进行一次归中','停机坪须已升起'],['Propeller','M400 进行一次收桨','须先完成归中']]},
+];
+const FUNC=[
+ {g:'流程类',items:[
+  ['requestLand','停机坪升起','无飞机',1],['takeoffClosing','停机坪下降','无飞机',1],
+  ['requestTakeoff','升起并松开起落架','有飞机',1],['requestLandClose','归中并下降','有飞机',1]]},
+ {g:'单独操作',items:[
+  ['errRest','复位伺服错误代码','',1],['replace','换电池','',1],
+  ['undercartRelease','起落架释放','',1],['undercartFixed','起落架固定','',1],
+  ['power','开关机一次','',1],['fingerOpen','指尖打开','',1],['fingerClose','指尖闭合','',1],
+  ['matchStart','开始对频状态','',1],['rcOpen','打开遥控器','',1],['rcClose','关闭遥控器','',0],
+  ['lightOff','关闭灯光','',0],['uavPower','无人机开/关机','',0],
+  ['liveOn','开始推流','',0],['liveOff','结束推流','文档中同时标为「开启灯光」，以实机为准',0],
+  ['clear','清除错误','',0],['acOpen','打开压缩机','',0],['acClose','关闭压缩机','',0]]},
+];
+const SEQS=[
+ {t:'卸下机上电池 → 放入空仓 1',c:['armToUav','jawGrabFromUav','armToBattery1','jawReleaseToBattSlot','armWorkToZero']},
+ {t:'取仓 2 电池 → 装入 M400',c:['armToBattery2','jawGrabFromBattSlot','armToUav','jawReleaseToUav','armWorkToZero']},
+];
+const DANGER=new Set(['power','replace','uavPower']);
+const COMPAT=['/api/getSystem','/api/getAxisPosition'];
+
+/* ================= 状态 =================
+   机器坐标：x 向右，y 向前（朝镜头），z 向上；3D 场景中 y→three.z，z→three.y */
+const TRAVEL=330;
+const PLACES={
+  b1:[-540,-300,TRAVEL],b2:[-420,-300,TRAVEL],b3:[-300,-300,TRAVEL], // 电池仓：左后角
+  home:[520,-300,TRAVEL],                                           // HOME：右后角
+  zero:[0,260,TRAVEL],                                              // 工作区原点：停机坪正前方
+  uav:[0,0,TRAVEL]                                                  // M400：正中
+};
+const LOCN={home:'HOME',zero:'WORK ZERO',b1:'电池仓 1',b2:'电池仓 2',b3:'电池仓 3',uav:'M400 上方',other:'工作区'};
+const pos=[520,-300,TRAVEL,0,0,0,0,0];
+const S={open:true,carry:false,slots:[0,1,1],uavBatt:true,hasUav:true,centered:false,folded:false,dev:{ac:0,light:'开',rc:0,gear:'固定',live:0,uavPower:0}};
+const state={mock:true,base:''};
+let busy=false,seq=false,activeTab='step',errBadge=0,mockSpd=4;
+let wakeFrames=0;const wake=()=>{wakeFrames=90};
+
+/* ================= API ================= */
+function isOk(path,res){
+  if(res==null||res.error) return false;
+  if(typeof res.code==='undefined') return true;
+  return res.code===1||(COMPAT.includes(path)&&res.code===0);
+}
+async function api(method,path,body,o={}){
+  const t0=performance.now();let res,ok=false;
+  try{
+    if(state.mock) res=await mockApi(method,path,body);
+    else{
+      const r=await fetch(state.base+path,{method,headers:body!==undefined?{'Content-Type':'application/json'}:{},body:body!==undefined?JSON.stringify(body):undefined});
+      const txt=await r.text();try{res=JSON.parse(txt)}catch{res={raw:txt}}
+      if(!r.ok) throw new Error('HTTP '+r.status);
+    }
+    ok=isOk(path,res);
+  }catch(e){res={error:e.message||String(e)}}
+  if(!o.silent) logEntry(method,path,body,res,ok,Math.round(performance.now()-t0));
+  return {ok,res};
+}
+function updateLogCount(){$('#logCount').textContent=$('#log').children.length+' 条'}
+function logEntry(method,path,req,res,ok,ms){
+  const d=document.createElement('div');d.className='lg'+(ok?'':' err');
+  d.innerHTML=`<div class="h"><span class="m">${method}</span><b>${esc(path)}</b><span>${ok?'✓':'✗'}</span><span class="t">${time()} · ${ms}ms</span></div>`+
+   (req!==undefined?`<pre>→ ${esc(JSON.stringify(req))}</pre>`:'')+`<pre>← ${esc(JSON.stringify(res))}</pre>`;
+  const L=$('#log');L.prepend(d);while(L.children.length>200)L.lastChild.remove();
+  updateLogCount();
+  if(!ok&&activeTab!=='log'){errBadge++;const b=$('#logBdg');b.textContent=errBadge>99?'99+':errBadge;b.hidden=false}
+}
+function toast(msg,type=''){const d=document.createElement('div');d.className=type;d.textContent=msg;$('#toast').append(d);setTimeout(()=>d.remove(),2600)}
+
+/* ================= DOM 状态刷新（3D 由独立渲染循环负责） ================= */
+let dirty=false;
+function render(){
+  wake();
+  if(dirty)return;dirty=true;
+  requestAnimationFrame(()=>{dirty=false;updateChips();updateJog();updateDev()});
+}
+function loc(){
+  for(const k in PLACES){const p=PLACES[k];if(Math.abs(pos[0]-p[0])<30&&Math.abs(pos[1]-p[1])<30)return k}
+  return 'other';
+}
+function updateChips(){
+  const k=loc(),z=pos[2]<250?' · 下探':'';
+  const lift=pos[3]>=190?'已升起':pos[3]<=10?'已降落':'升降中';
+  $('#chips').innerHTML=
+   `<span class="chip">机械臂<b>${LOCN[k]}${z}</b></span><span class="chip">夹爪<b>${S.open?'张开':'闭合'}</b></span>`+
+   `<span class="chip">夹持电池<b>${S.carry?'是':'否'}</b></span><span class="chip">停机坪<b>${lift}</b></span>`+
+   `<span class="chip">电池仓<b>${S.slots.map((v,i)=>(i+1)+(v?'●':'○')).join(' ')}</b></span>`+
+   `<span class="chip">M400<b>${S.hasUav?(S.uavBatt?'有电池':'无电池')+(S.folded?' · 已收桨':''):'不在'}</b></span>`;
+}
+
+/* ================= three.js 3D 场景 ================= */
+async function init3D(){
+  const THREE=await import('three');
+  const {OrbitControls}=await import('three/addons/controls/OrbitControls.js');
+  const {RoundedBoxGeometry}=await import('three/addons/geometries/RoundedBoxGeometry.js');
+  const {RoomEnvironment}=await import('three/addons/environments/RoomEnvironment.js');
+  const {CSS2DRenderer,CSS2DObject}=await import('three/addons/renderers/CSS2DRenderer.js');
+  const V=THREE.Vector3;
+
+  const stage=$('#stage');
+  const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,powerPreference:'high-performance'});
+  renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));
+  renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+  renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.08;
+  stage.append(renderer.domElement);
+  const labelR=new CSS2DRenderer();
+  Object.assign(labelR.domElement.style,{position:'absolute',left:0,top:0,pointerEvents:'none'});
+  stage.append(labelR.domElement);
+
+  const scene=new THREE.Scene();
+  const camera=new THREE.PerspectiveCamera(32,1.3,20,9000);
+  scene.environment=new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(),.04).texture;
+
+  scene.add(new THREE.HemisphereLight(0xffffff,0xbcd4f5,.6));
+  const sun=new THREE.DirectionalLight(0xffffff,2.3);
+  sun.position.set(-700,1400,1000);sun.castShadow=true;
+  sun.shadow.mapSize.set(2048,2048);
+  Object.assign(sun.shadow.camera,{left:-950,right:950,top:900,bottom:-900,near:200,far:3600});
+  sun.shadow.radius=4;sun.shadow.bias=-.0004;sun.shadow.normalBias=1.2;
+  scene.add(sun);
+  const fill=new THREE.DirectionalLight(0x9ccaff,.7);fill.position.set(900,500,-700);scene.add(fill);
+
+  const controls=new OrbitControls(camera,renderer.domElement);
+  controls.enableDamping=true;controls.dampingFactor=.08;
+  controls.maxPolarAngle=Math.PI*.495;controls.minDistance=500;controls.maxDistance=4200;
+  controls.addEventListener('change',wake);
+
+  /* ---- 材质 ---- */
+  const M={
+    white:new THREE.MeshPhysicalMaterial({color:0xf4f8ff,roughness:.32,metalness:.12,clearcoat:.7,clearcoatRoughness:.25}),
+    silver:new THREE.MeshStandardMaterial({color:0xd3dbe8,roughness:.26,metalness:.85}),
+    dark:new THREE.MeshStandardMaterial({color:0x1d2844,roughness:.42,metalness:.35}),
+    body:new THREE.MeshStandardMaterial({color:0x4d5c7e,roughness:.48,metalness:.3}),
+    lens:new THREE.MeshStandardMaterial({color:0x0a1020,roughness:.08,metalness:.85}),
+    glass:new THREE.MeshPhysicalMaterial({color:0x8fd0ff,roughness:.12,metalness:0,clearcoat:1,transparent:true,opacity:.9,emissive:0x2b8cff,emissiveIntensity:.35}),
+    pad:new THREE.MeshStandardMaterial({color:0x4b95ff,emissive:0x2b6fe0,emissiveIntensity:.55,roughness:.3}),
+    slab:new THREE.MeshPhysicalMaterial({color:0xdbe8fa,roughness:.25,metalness:.05,clearcoat:.8}),
+    glow:new THREE.MeshBasicMaterial({color:0x5ab4ff,toneMapped:false}),
+    disc:new THREE.MeshBasicMaterial({color:0x1b2745,transparent:true,opacity:.14,depthWrite:false}),
+  };
+  Object.values(M).forEach(m=>{if('envMapIntensity' in m)m.envMapIntensity=.75});
+
+  /* ---- 工具 ---- */
+  const root=new THREE.Group();scene.add(root);
+  const RB=(w,h,d,r=3)=>new RoundedBoxGeometry(w,h,d,4,Math.min(r,w/2-.01,h/2-.01,d/2-.01));
+  const CYL=(r,h,s=28)=>new THREE.CylinderGeometry(r,r,h,s);
+  const mk=(geo,mat,x=0,y=0,z=0,par=root,cast=true,recv=true)=>{
+    const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=cast;m.receiveShadow=recv;par.add(m);return m};
+  const UP=new V(0,1,0),_v=new V();
+  const limb=(mesh,a,b)=>{_v.subVectors(b,a);const len=_v.length()||.001;
+    mesh.position.addVectors(a,b).multiplyScalar(.5);mesh.quaternion.setFromUnitVectors(UP,_v.normalize());mesh.scale.set(1,len,1)};
+  const radial=stops=>{const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');
+    const gr=g.createRadialGradient(128,128,0,128,128,128);stops.forEach(([o,col])=>gr.addColorStop(o,col));
+    g.fillStyle=gr;g.fillRect(0,0,256,256);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t};
+  const makeBattery=()=>{
+    const g=new THREE.Group();
+    mk(RB(56,30,44,6),M.glass,0,0,0,g);
+    mk(new THREE.BoxGeometry(26,1.2,5),M.glow,0,15.1,-10,g,false,false);
+    mk(new THREE.SphereGeometry(2.4,12,12),M.glow,0,6,22.2,g,false,false);
+    return g};
+
+  /* ---- 地面 ---- */
+  mk(RB(1360,28,960,12),M.slab,0,-14,0,root,false,true);
+  const fc=document.createElement('canvas');fc.width=fc.height=128;
+  {const g=fc.getContext('2d');g.fillStyle='#f3f8ff';g.fillRect(0,0,128,128);g.strokeStyle='rgba(110,165,235,.35)';g.lineWidth=2;g.strokeRect(0,0,128,128)}
+  const ft=new THREE.CanvasTexture(fc);ft.colorSpace=THREE.SRGBColorSpace;ft.wrapS=ft.wrapT=THREE.RepeatWrapping;ft.repeat.set(1336/160,936/160);ft.anisotropy=8;
+  const fp=new THREE.Mesh(new THREE.PlaneGeometry(1336,936),new THREE.MeshStandardMaterial({map:ft,roughness:.3,metalness:0,envMapIntensity:.9}));
+  fp.rotation.x=-Math.PI/2;fp.position.y=.25;fp.receiveShadow=true;root.add(fp);
+  mk(new THREE.BoxGeometry(1140,3,2),M.glow,0,-16,481,root,false,false);
+  mk(new THREE.BoxGeometry(2,3,780),M.glow,681,-16,0,root,false,false);
+  mk(new THREE.BoxGeometry(2,3,780),M.glow,-681,-16,0,root,false,false);
+  const sh=new THREE.Mesh(new THREE.PlaneGeometry(1750,1300),new THREE.MeshBasicMaterial({map:radial([[0,'rgba(20,50,100,.55)'],[.6,'rgba(20,50,100,.25)'],[1,'rgba(20,50,100,0)']]),transparent:true,depthWrite:false}));
+  sh.rotation.x=-Math.PI/2;sh.position.y=-29;root.add(sh);
+  const gl=new THREE.Mesh(new THREE.PlaneGeometry(680,520),new THREE.MeshBasicMaterial({map:radial([[0,'rgba(70,160,255,.6)'],[.55,'rgba(70,160,255,.22)'],[1,'rgba(70,160,255,0)']]),transparent:true,depthWrite:false,toneMapped:false}));
+  gl.rotation.x=-Math.PI/2;gl.position.y=.6;root.add(gl);
+
+  /* ---- 龙门架 ---- */
+  const TOP=460;
+  for(const sx of[-1,1])for(const sz of[-1,1]){
+    const x=sx*600,z=sz*400;
+    mk(RB(46,16,46,4),M.dark,x,8,z);
+    mk(RB(20,444,20,6),M.white,x,238,z);
+    mk(RB(34,34,34,8),M.dark,x,TOP,z);
+    mk(CYL(11,14,20).rotateX(Math.PI/2),M.dark,x,TOP,sz*(400+22));
+    mk(new THREE.SphereGeometry(3,10,10),M.glow,x,60,z+sz*10.5,root,false,false);
+  }
+  for(const sx of[-1,1]){
+    mk(RB(20,20,800,6),M.white,sx*600,TOP,0);
+    mk(new THREE.BoxGeometry(1.2,2.5,700),M.glow,sx*600-sx*10.4,TOP+2,0,root,false,false);
+  }
+  const beam=new THREE.Group();root.add(beam);
+  mk(RB(1200,20,20,6),M.white,0,TOP,0,beam);
+  mk(new THREE.BoxGeometry(1100,2.5,1.2),M.glow,0,TOP+2,10.4,beam,false,false);
+  mk(RB(36,34,52,6),M.dark,-600,TOP,0,beam);mk(RB(36,34,52,6),M.dark,600,TOP,0,beam);
+
+  /* ---- 机械臂 ---- */
+  const rig=new THREE.Group();root.add(rig);
+  mk(RB(70,48,48,8),M.dark,0,TOP,0,rig);
+  mk(CYL(14,90,28),M.silver,0,TOP+69,0,rig);
+  mk(new THREE.SphereGeometry(3.2,12,12),M.glow,0,TOP,24.6,rig,false,false);
+  const shaft=mk(CYL(10,1,24),M.white,0,0,0,rig);
+  const hub=mk(RB(46,18,36,5),M.dark,0,0,0,rig);
+  mk(new THREE.BoxGeometry(22,2,1),M.glow,0,0,18.4,hub,false,false);
+  const cross=mk(new THREE.BoxGeometry(1,6,12),M.dark,0,0,0,rig);
+  const fgL=mk(RB(8,33,14,2),M.dark,0,0,0,rig),fgR=mk(RB(8,33,14,2),M.dark,0,0,0,rig);
+  const carry=makeBattery();rig.add(carry);
+
+  /* ---- 停机坪 + 升降 ---- */
+  mk(RB(430,16,330,6),M.white,0,8,0);
+  mk(RB(436,4,336,2),M.pad,0,3,0,root,false,false);
+  const supports=[];
+  for(const sx of[-1,1])for(const sz of[-1,1]){const s=mk(CYL(7,1,16),M.silver,sx*140,16,sz*90);supports.push(s)}
+  const plate=new THREE.Group();root.add(plate);
+  mk(RB(360,10,260,4),M.white,0,0,0,plate);
+  mk(new THREE.BoxGeometry(300,2.5,1.5),M.glow,0,0,130.4,plate,false,false);
+  const padX=[mk(RB(14,18,130,3),M.pad),mk(RB(14,18,130,3),M.pad)];
+  const padZ=[mk(RB(120,18,14,3),M.pad),mk(RB(120,18,14,3),M.pad)];
+
+  /* ---- 无人机（居中，机头朝向镜头）---- */
+  const drone=new THREE.Group();root.add(drone);
+  for(const sx of[-1,1]){
+    mk(new THREE.CapsuleGeometry(3.5,150,6,12).rotateX(Math.PI/2),M.dark,sx*66,5,0,drone);
+    for(const sz of[-1,1]){const s=mk(CYL(2.5,1,10),M.dark,0,0,0,drone);limb(s,new V(sx*66,5,sz*48),new V(sx*44,16,sz*30))}
+  }
+  mk(RB(120,40,84,10),M.body,0,34,0,drone);
+  mk(RB(72,3,56,1.5),M.dark,0,55.5,0,drone);
+  mk(RB(46,22,16,4),M.dark,0,36,48,drone);
+  mk(new THREE.SphereGeometry(2.2,10,10),M.glow,0,36,56.6,drone,false,false);
+  mk(RB(30,14,22,4),M.dark,0,12,50,drone);
+  mk(new THREE.SphereGeometry(6,16,16),M.lens,0,12,62,drone);
+  mk(CYL(8,6,20),M.dark,0,57,-34,drone);
+  const droneBatt=makeBattery();droneBatt.position.set(0,69,0);drone.add(droneBatt);
+  const corners=[[-1,-1],[1,-1],[-1,1],[1,1]].map(([sx,sz])=>{
+    const arm=mk(CYL(5.5,1,16),M.dark,0,0,0,drone);
+    const motor=mk(CYL(11,18,20),M.dark,0,0,0,drone);
+    const pg=new THREE.Group();drone.add(pg);
+    mk(new THREE.CylinderGeometry(70,70,1,48),M.disc,0,0,0,pg,false,false);
+    mk(new THREE.BoxGeometry(136,1.8,9),M.dark,0,1.2,0,pg,true,false);
+    mk(new THREE.BoxGeometry(136,1.8,9),M.dark,0,1.2,0,pg,true,false).rotation.y=Math.PI/2;
+    mk(CYL(5,5,16),M.silver,0,2,0,pg,false,false);
+    return {sx,sz,arm,motor,pg};
+  });
+
+  /* ---- 电池仓（左后角合并托盘）/ HOME / WORK ZERO ---- */
+  mk(RB(390,8,140,3),M.dark,-420,4,-300);
+  const slotG=['b1','b2','b3'].map(k=>{
+    const g=new THREE.Group();root.add(g);
+    mk(new THREE.TorusGeometry(46,1.6,8,56).rotateX(Math.PI/2),M.glow,0,8.8,0,g,false,false);
+    mk(RB(100,2,82,2),M.body,0,8.6,0,g,false,true);
+    const b=makeBattery();b.position.y=23;g.add(b);g.userData={k,b};return g});
+  const homeG=new THREE.Group();root.add(homeG);
+  mk(RB(60,8,60,3),M.dark,0,4,0,homeG);mk(CYL(14,2,32),M.glow,0,9,0,homeG,false,false);
+  const zeroG=new THREE.Group();root.add(zeroG);
+  {const rm=new THREE.Mesh(new THREE.RingGeometry(22,27,48).rotateX(-Math.PI/2),M.glow);rm.position.y=.9;zeroG.add(rm);
+   mk(new THREE.BoxGeometry(70,.6,2),M.glow,0,.9,0,zeroG,false,false);mk(new THREE.BoxGeometry(2,.6,70),M.glow,0,.9,0,zeroG,false,false)}
+
+  /* ---- 点击标签 ---- */
+  const lab=(text,cmd)=>{const d=document.createElement('div');d.className='lab3d';d.textContent=text;d.title='发送 '+cmd;
+    d.addEventListener('click',()=>runCmd('step',cmd));const o=new CSS2DObject(d);root.add(o);return o};
+  const labs={home:lab('HOME','armToHome'),b1:lab('电池仓 1','armToBattery1'),b2:lab('电池仓 2','armToBattery2'),b3:lab('电池仓 3','armToBattery3'),
+              zero:lab('WORK ZERO','armWorkToZero'),uav:lab('M400','armToUav')};
+
+  /* ---- 每帧状态应用（指数平滑）---- */
+  const vp=pos.slice();let fOff=42;
+  const A=new V(),B=new V();
+  function apply(dt,spinning){
+    const k=1-Math.exp(-dt*16);let moving=false;
+    for(let i=0;i<8;i++){const d=pos[i]-vp[i];if(Math.abs(d)>.01){vp[i]+=d*k;moving=true}else vp[i]=pos[i]}
+    const ft=S.open?42:(S.carry?33:18);
+    if(Math.abs(ft-fOff)>.02){fOff+=(ft-fOff)*(1-Math.exp(-dt*14));moving=true}else fOff=ft;
+    if(moving)wake();
+    const [ax,ay,az,L]=vp,k1=1-.6*vp[6]/150,k2=1-.6*vp[7]/150,pk=.55+.45*(k1+k2)/2;
+
+    beam.position.z=ay;
+    rig.position.set(ax,0,ay);
+    const st=TOP-24,sb=az+50;
+    shaft.scale.y=Math.max(1,st-sb);shaft.position.y=(st+sb)/2;
+    hub.position.y=az+44;cross.position.y=az+33;cross.scale.x=2*fOff+8;
+    fgL.position.set(-fOff,az+16.5,0);fgR.position.set(fOff,az+16.5,0);
+    carry.visible=S.carry;carry.position.y=az+15;
+
+    plate.position.y=L+21;
+    supports.forEach(s=>{s.scale.y=Math.max(.001,L);s.position.y=16+L/2;s.visible=L>1});
+    const py=L+35,dx=150-.8*vp[4],dz=118-.5*vp[5];
+    padX[0].position.set(-dx,py,0);padX[1].position.set(dx,py,0);
+    padZ[0].position.set(0,py,-dz);padZ[1].position.set(0,py,dz);
+
+    drone.visible=S.hasUav;drone.position.y=L+26;droneBatt.visible=S.uavBatt;
+    corners.forEach(c=>{
+      const tx=c.sx*140*k1,tz=c.sz*100*k2;
+      limb(c.arm,A.set(c.sx*40,44,c.sz*28),B.set(tx,48,tz));
+      c.motor.position.set(tx,52,tz);c.pg.position.set(tx,64,tz);c.pg.scale.set(pk,1,pk);
+      if(spinning)c.pg.rotation.y+=dt*(c.sx*c.sz>0?38:-38);
+    });
+
+    slotG.forEach((g,i)=>{const p=PLACES[g.userData.k];g.position.set(p[0],0,p[1]);g.userData.b.visible=!!S.slots[i];
+      labs[g.userData.k].position.set(p[0],78,p[1])});
+    homeG.position.set(PLACES.home[0],0,PLACES.home[1]);labs.home.position.set(PLACES.home[0],64,PLACES.home[1]);
+    zeroG.position.set(PLACES.zero[0],0,PLACES.zero[1]);labs.zero.position.set(PLACES.zero[0],14,PLACES.zero[1]+34);
+    labs.uav.position.set(250,L+120,0);labs.uav.visible=S.hasUav;
+  }
+
+  /* ---- 视角 ---- */
+  const VIEWS={front:{o:[0,520,1650],t:[0,130,40]},top:{o:[0,2200,260],t:[0,0,0]},side:{o:[1850,620,200],t:[0,150,0]},iso:{o:[1050,900,1350],t:[0,100,0]}};
+  let camTween=null;
+  function setView(name,instant){
+    const v=VIEWS[name],fit=Math.max(1,1.5/camera.aspect);
+    const tp=new V(...v.t),cp=tp.clone().add(new V(...v.o).multiplyScalar(fit));
+    if(instant){camera.position.copy(cp);controls.target.copy(tp);controls.update();wake();return}
+    camTween={fp:camera.position.clone(),ft:controls.target.clone(),tp,cp,t0:performance.now(),dur:900};
+  }
+  $('#views').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setView(b.dataset.v)});
+
+  /* ---- 尺寸 / 循环 ---- */
+  function resize(){
+    const w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return;
+    renderer.setSize(w,h);labelR.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();wake();
+  }
+  new ResizeObserver(resize).observe(stage);
+  resize();setView('front',true);
+
+  let last=performance.now();
+  function frame(now){
+    requestAnimationFrame(frame);
+    const dt=Math.min(.05,(now-last)/1000);last=now;
+    if(camTween){
+      const t=Math.min(1,(now-camTween.t0)/camTween.dur),e=1-Math.pow(1-t,3);
+      camera.position.lerpVectors(camTween.fp,camTween.cp,e);controls.target.lerpVectors(camTween.ft,camTween.tp,e);
+      if(t>=1)camTween=null;wake();
+    }
+    const spinning=S.hasUav&&S.dev.uavPower;
+    if(wakeFrames<=0&&!spinning)return;
+    wakeFrames--;
+    apply(dt,spinning);controls.update();
+    renderer.render(scene,camera);labelR.render(scene,camera);
+  }
+  apply(.016,false);
+  requestAnimationFrame(frame);
+  $('#stageMsg').remove();
+}
+init3D().catch(e=>{
+  console.error(e);
+  const m=$('#stageMsg');m.className='err';
+  m.innerHTML='3D 场景加载失败：'+esc(e.message||e)+'<br><small>需要联网访问 cdn.jsdelivr.net 加载 three.js，且浏览器需支持 WebGL。调试功能仍可使用。</small>';
+});
+
+/* ================= 指令执行 ================= */
+function setBusy(b){busy=b;document.body.classList.toggle('busy',busy||seq)}
+async function runCmd(kind,cmd,btn,o={}){
+  if(!cmd)return false;
+  if(busy||(seq&&!o.fromSeq)){toast('有指令执行中，请稍候','warn');return false}
+  if(DANGER.has(cmd)&&!o.fromSeq&&!confirm(`确认执行「${cmd}」？`))return false;
+  btn=btn||$(`.cmd[data-kind="${kind}"][data-cmd="${cmd}"]`);
+  setBusy(true);btn&&btn.classList.add('running');
+  const {ok,res}=await api('POST',kind==='step'?'/api/stepDebug':'/api/functionDebug',{cmd,data:{}});
+  if(btn){btn.classList.remove('running');btn.classList.add(ok?'fok':'ferr');setTimeout(()=>btn.classList.remove('fok','ferr'),1800)}
+  toast(ok?`${cmd} 完成`:`${cmd} 失败：${res.msg||res.error||'未知错误'}`,ok?'ok':'err');
+  setBusy(false);
+  if(ok&&$('#autoRefresh').checked) await refreshAxes();
+  return ok;
+}
+async function runSeq(cmds){
+  if(busy||seq){toast('有指令执行中，请稍候','warn');return}
+  seq=true;document.body.classList.add('busy');
+  for(const c of cmds){if(!await runCmd('step',c,null,{fromSeq:true}))break}
+  seq=false;setBusy(false);
+}
+
+/* ================= 面板构建 ================= */
+function cmdBtn(kind,[cmd,name,pre,v]){
+  return `<button class="cmd" data-kind="${kind}" data-cmd="${cmd}" title="${esc(pre?'前提：'+pre:'')}"><b>${name}</b><code>${cmd}</code>${pre?`<small>${esc(pre)}</small>`:''}${v?'<i class="v" title="Apifox 标注已验证">√</i>':''}</button>`;
+}
+function customRow(kind){return `<div class="custom"><input data-custom="${kind}" placeholder="自定义 cmd（回车发送）"><button class="btn" data-customgo="${kind}">发送</button></div>`}
+$('#pane-step').innerHTML=
+  SEQS.map((q,i)=>`<div class="seq"><span class="t">${q.t}</span>${q.c.map(c=>`<code>${c}</code>`).join('<i>→</i>')}<button class="btn pri" data-seq="${i}" style="margin-left:auto">依次执行</button></div>`).join('')+
+  STEP.map(g=>`<div class="grp"><h3>${g.g}</h3><div class="cmds">${g.items.map(i=>cmdBtn('step',i)).join('')}</div></div>`).join('')+customRow('step');
+$('#pane-func').innerHTML=
+  `<div class="dev" id="devChips"></div>`+
+  FUNC.map(g=>`<div class="grp"><h3>${g.g}</h3><div class="cmds">${g.items.map(i=>cmdBtn('func',i)).join('')}</div></div>`).join('')+customRow('func')+
+  `<p class="hint">功能调试 = 流程类动作 + 单独功能动作（POST /api/functionDebug）。「√」为 Apifox 标注已验证。文档里「开启灯光」与「结束推流」都写成 liveOff，已按推流处理，灯光开启请以实机为准。</p>`;
+
+/* ---- 点动手柄 UI ---- */
+const PADMAIN=[
+ [{n:2,d:1,t:'Z+ 上移',k:'E',z:1},{n:1,d:1,t:'▲ Y+ 前移',k:'W'},{n:2,d:-1,t:'Z- 下移',k:'Q',z:1}],
+ [{n:0,d:-1,t:'◀ X- 左移',k:'A'},'center',{n:0,d:1,t:'X+ 右移 ▶',k:'D'}],
+ [null,{n:1,d:-1,t:'▼ Y- 后移',k:'S'},null]];
+const KEYMAP={KeyW:[1,1],KeyS:[1,-1],KeyA:[0,-1],KeyD:[0,1],KeyQ:[2,-1],KeyE:[2,1],KeyR:[3,1],KeyF:[3,-1]};
+const AUXKEY={'3,1':'R','3,-1':'F'};
+const pbtn=(n,d,t,k,sub,z,cls='')=>`<button class="pbtn ${z?'z':''} ${cls}" data-n="${n}" data-d="${d}"><span>${t}${k?` (${k})`:''}</span>${sub?`<small>num:${n}, dir:${d}</small>`:''}</button>`;
+$('#pgrid').innerHTML=PADMAIN.flat().map(c=>c===null?'<div></div>':c==='center'?'<div class="pcenter" id="pcenter">长按点动<br>松开急停</div>':pbtn(c.n,c.d,c.t,c.k,true,c.z)).join('');
+$('#preads').innerHTML=[0,1,2].map(n=>`<div class="rd"><span>${AXES[n].name}</span><em id="jv${n}">0</em><div class="bar"><i id="jb${n}"></i></div></div>`).join('');
+$('#auxRows').innerHTML=AXES.slice(3).map(a=>
+  `<div class="arow"><div class="an"><b>${a.name}</b><span>轴 ${a.n} · 当前 <em id="jv${a.n}">0</em></span></div><div class="bar"><i id="jb${a.n}"></i></div>`+
+  `<div class="abtns">${pbtn(a.n,-1,a.ic[0]+' '+a.neg,AUXKEY[a.n+',-1'],false,false)}${pbtn(a.n,1,a.pos+' '+a.ic[1],AUXKEY[a.n+',1'],false,false)}</div></div>`).join('');
+
+document.addEventListener('click',e=>{
+  const b=e.target.closest('.cmd');if(b)return runCmd(b.dataset.kind,b.dataset.cmd,b);
+  const s=e.target.closest('[data-seq]');if(s)return runSeq(SEQS[s.dataset.seq].c);
+  const g=e.target.closest('[data-customgo]');if(g){const i=$(`[data-custom="${g.dataset.customgo}"]`);runCmd(g.dataset.customgo,i.value.trim())}
+});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset.custom)runCmd(e.target.dataset.custom,e.target.value.trim())});
+
+/* 主 tab：单步 / 点动 / 功能 / 坐标 / 日志 */
+const MAIN_TABS=['step','jog','func','coord','log'];
+$('#mainTabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;
+  activeTab=b.dataset.t;
+  $$('button',$('#mainTabs')).forEach(x=>x.classList.toggle('on',x===b));
+  MAIN_TABS.forEach(t=>$('#pane-'+t).hidden=t!==activeTab);
+  if(activeTab!=='jog')releaseAll();
+  if(activeTab==='coord')refreshAxes(true);
+  if(activeTab==='log'){errBadge=0;$('#logBdg').hidden=true}
+};
+/* 坐标 tab 内的子页签 */
+$('#coordTabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;
+  $$('button',$('#coordTabs')).forEach(x=>x.classList.toggle('on',x===b));
+  ['axes','init'].forEach(t=>$('#pane-'+t).hidden=t!==b.dataset.t)};
+
+/* ================= 点动调试 ================= */
+const jogging={},lastDir={};let pollT=null;
+function updateJog(){
+  AXES.forEach(a=>{
+    const v=pos[a.n];$('#jv'+a.n).textContent=Math.round(v);
+    $('#jb'+a.n).style.width=Math.max(0,Math.min(100,(v-a.min)/(a.max-a.min)*100))+'%';
+  });
+  $$('.pbtn').forEach(b=>b.classList.toggle('on',jogging[b.dataset.n]===+b.dataset.d));
+  const act=Object.keys(jogging).map(n=>`${AXES[n].name} ${jogging[n]>0?AXES[n].pos:AXES[n].neg}`);
+  const c=$('#pcenter');
+  c.classList.toggle('live',act.length>0);
+  c.innerHTML=act.length?'● 移动中<br>'+act.map(esc).join('<br>'):'长按点动<br>松开急停';
+}
+async function jogStart(n,d){
+  if(busy||seq){toast('有指令执行中','warn');return}
+  if(jogging[n]===d)return;
+  jogging[n]=d;lastDir[n]=d;updateJog();
+  api('POST','/api/jobDebug',{num:n,enable:true,direction:d}).then(r=>{if(!r.ok){delete jogging[n];updateJog();toast('点动失败：'+(r.res.msg||r.res.error||''),'err')}});
+  if(!pollT)pollT=setInterval(pollAxes,350);
+}
+async function jogStop(n,d){
+  if(jogging[n]==null)return;
+  if(d!=null&&jogging[n]!==d)return;   // 同轴换向后，旧方向的松开不应停掉新方向
+  delete jogging[n];updateJog();
+  await api('POST','/api/jobDebug',{num:n,enable:false,direction:lastDir[n]||1});
+  if(!Object.keys(jogging).length){clearInterval(pollT);pollT=null;await refreshAxes(true)}
+}
+function releaseAll(){Object.keys(jogging).forEach(n=>jogStop(+n))}
+async function pollAxes(){
+  if(state.mock)return;
+  const {ok,res}=await api('GET','/api/getAxisPosition',undefined,{silent:true});
+  if(ok)setPos(res.data);
+}
+function setPos(data){(data||[]).forEach(d=>{const v=Number(d.position);if(!isNaN(v)&&d.num>=0&&d.num<8)pos[d.num]=v});render()}
+
+const jp=$('#pane-jog');
+jp.addEventListener('pointerdown',e=>{
+  const b=e.target.closest('.pbtn');if(!b)return;e.preventDefault();
+  const n=+b.dataset.n,d=+b.dataset.d;
+  if($('#lockMode').checked){jogging[n]===d?jogStop(n,d):jogStart(n,d)}
+  else{try{b.setPointerCapture(e.pointerId)}catch{};jogStart(n,d)}
+});
+['pointerup','pointercancel','lostpointercapture'].forEach(t=>jp.addEventListener(t,e=>{
+  const b=e.target.closest('.pbtn');if(!b||$('#lockMode').checked)return;jogStop(+b.dataset.n,+b.dataset.d)}));
+jp.addEventListener('contextmenu',e=>{if(e.target.closest('.pbtn'))e.preventDefault()});
+$('#lockMode').onchange=releaseAll;
+window.addEventListener('blur',()=>{if(!$('#lockMode').checked)releaseAll()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseAll()});
+
+/* 键盘手柄：WASD / QE / RF 按住移动，空格全部停止 */
+const typing=e=>/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)||e.target.isContentEditable;
+document.addEventListener('keydown',e=>{
+  if(activeTab!=='jog'||typing(e)||e.ctrlKey||e.metaKey||e.altKey)return;
+  if(e.code==='Space'){e.preventDefault();if(!e.repeat)$('#stopAll').click();return}
+  const m=KEYMAP[e.code];if(!m)return;
+  e.preventDefault();if(e.repeat)return;
+  jogStart(m[0],m[1]);
+});
+document.addEventListener('keyup',e=>{
+  const m=KEYMAP[e.code];if(!m||typing(e))return;
+  jogStop(m[0],m[1]);
+});
+
+$('#stopAll').onclick=async()=>{
+  const rs=await Promise.all(AXES.map(a=>api('POST','/api/jobDebug',{num:a.n,enable:false,direction:lastDir[a.n]||1},{silent:true})));
+  Object.keys(jogging).forEach(k=>delete jogging[k]);clearInterval(pollT);pollT=null;updateJog();
+  logEntry('POST','/api/jobDebug ×8（全部停止）',{enable:false},{ok:rs.every(r=>r.ok)},rs.every(r=>r.ok),0);
+  toast('已发送全部轴停止','ok');refreshAxes(true);
+};
+$('#spd').oninput=e=>{mockSpd=+e.target.value;$('#spdV').textContent=mockSpd.toFixed(1)+' /帧'};
+
+/* ================= 坐标 ================= */
+let axCur=Array(8).fill(null),axPrev=Array(8).fill(null);
+function renderAxes(){
+  $('#axGrid').innerHTML=AXES.map(a=>{
+    const v=axCur[a.n],p=axPrev[a.n],d=(v!=null&&p!=null)?v-p:null;
+    const cls=d>0?'up':d<0?'down':'';
+    return `<div class="ax"><div class="n">轴 ${a.n}</div><div class="nm">${a.name}</div><div class="val">${v==null?'—':v}</div><div class="dl ${cls}">${d==null?'&nbsp;':(d>0?'▲ +':d<0?'▼ ':'＝ ')+(d||0)}</div></div>`}).join('');
+}
+async function refreshAxes(silent=false){
+  const {ok,res}=await api('GET','/api/getAxisPosition',undefined,{silent});
+  if(ok&&Array.isArray(res.data)){
+    axPrev=axCur.slice();
+    res.data.forEach(d=>{const v=Number(d.position);if(d.num>=0&&d.num<8)axCur[d.num]=v});
+    if(!state.mock)setPos(res.data);
+    renderAxes();$('#axTime').textContent='更新于 '+time();
+  }else if(!silent)toast('获取轴坐标失败','err');
+  return ok;
+}
+$('#axRefresh').onclick=()=>refreshAxes();
+
+let initRows=[];
+const AX_NAME=[['机械臂X',0],['机械臂Y',1],['机械臂Z',2],['升降平台',3],['归中X',4],['归中Y',5],['收桨X',6],['收桨Y',7]];
+const inferAxis=n=>{n=n.replace(/\s/g,'');const m=AX_NAME.find(([k])=>n.includes(k));return m?m[1]:null};
+async function loadInit(silent){
+  const {ok,res}=await api('GET','/api/getInitialPosition',undefined,{silent});
+  if(ok&&Array.isArray(res.data)){initRows=res.data.map(r=>({...r,edit:String(r.realPosition)}));renderInit()}
+  else if(!silent)toast('读取初始坐标失败','err');
+}
+function renderInit(){
+  const q=$('#initQ').value.trim();
+  const rows=initRows.filter(r=>!q||r.name.includes(q)||String(r.id).includes(q));
+  $('#initBody').innerHTML=rows.map(r=>{
+    const ax=inferAxis(r.name),dirty=r.edit!==String(r.realPosition),diff=String(r.realPosition)!==String(r.defaultPosition);
+    return `<tr data-id="${esc(r.id)}"><td>${esc(r.name)}</td><td class="mono">${esc(r.id)}</td><td class="mono ${diff?'diff':''}">${esc(r.defaultPosition)}</td>`+
+      `<td><input class="pin ${dirty?'dirty':''}" value="${esc(r.edit)}"></td>`+
+      `<td class="acts"><button data-act="cur" ${ax==null?'disabled':''} title="读取对应轴的当前坐标">取当前</button><button data-act="def">默认</button><button data-act="save" class="pri">写入</button></td></tr>`}).join('')||'<tr><td colspan="5" style="color:var(--mut)">暂无数据，点击「读取初始坐标」</td></tr>';
+}
+$('#initLoad').onclick=()=>loadInit();
+$('#initQ').oninput=renderInit;
+$('#initBody').addEventListener('input',e=>{
+  const tr=e.target.closest('tr');if(!tr)return;
+  const r=initRows.find(x=>String(x.id)===tr.dataset.id);r.edit=e.target.value;
+  e.target.classList.toggle('dirty',r.edit!==String(r.realPosition));
+});
+$('#initBody').addEventListener('click',async e=>{
+  const b=e.target.closest('[data-act]');if(!b)return;
+  const r=initRows.find(x=>String(x.id)===b.closest('tr').dataset.id);
+  if(b.dataset.act==='def'){r.edit=String(r.defaultPosition);renderInit()}
+  else if(b.dataset.act==='cur'){const ax=inferAxis(r.name);await refreshAxes(true);if(axCur[ax]!=null){r.edit=String(Math.round(axCur[ax]));renderInit()}}
+  else{
+    if(r.edit===''||isNaN(Number(r.edit)))return toast('请输入有效数字','warn');
+    const {ok,res}=await api('POST','/api/setInitialPosition',{realPosition:String(r.edit),id:String(r.id)});
+    if(ok){r.realPosition=r.edit;renderInit();toast('已写入：'+r.name,'ok')}else toast('写入失败：'+(res.msg||res.error||''),'err');
+  }
+});
+
+/* ================= 日志 tab ================= */
+$('#logClear').onclick=()=>{$('#log').innerHTML='';updateLogCount()};
+$('#logErrOnly').onchange=e=>$('#log').classList.toggle('onlyerr',e.target.checked);
+
+/* ================= 模式切换 / 设备状态 ================= */
+function updateDev(){
+  if(!state.mock){$('#devChips').innerHTML='';return}
+  const D=S.dev;
+  $('#devChips').innerHTML=[['压缩机',D.ac?'开':'关'],['遥控器',D.rc?'开':'关'],['起落架',D.gear],['推流',D.live?'开':'关'],['无人机电源',D.uavPower?'开（旋翼转动）':'关'],['灯光',D.light],['指尖',S.open?'张开':'闭合']].map(([k,v])=>`<span class="chip">${k}<b>${v}</b></span>`).join('');
+}
+function syncMode(){
+  $$('#modeSeg button').forEach(b=>b.classList.toggle('on',(b.dataset.m==='mock')===state.mock));
+  $('#baseUrl').disabled=state.mock;
+  $('#connPill').textContent=state.mock?'模拟模式':'实机模式';$('#connPill').classList.toggle('real',!state.mock);
+  $('.mockonly').style.visibility=state.mock?'visible':'hidden';
+  $('#spdMock').hidden=!state.mock;$('#spdReal').hidden=state.mock;
+  render();
+}
+$('#modeSeg').onclick=e=>{const b=e.target.closest('button');if(!b)return;releaseAll();state.mock=b.dataset.m==='mock';syncMode();refreshAxes(true);loadInit(true)};
+$('#baseUrl').value=localStorage.getItem('nest_base')||'';state.base=$('#baseUrl').value;
+$('#baseUrl').onchange=e=>{state.base=e.target.value.trim().replace(/\/+$/,'');localStorage.setItem('nest_base',state.base);refreshAxes(true);loadInit(true)};
+$('#hasUav').onchange=e=>{S.hasUav=e.target.checked;render()};
+
+/* ================= 模拟设备 ================= */
+function tween(target,ms){
+  return new Promise(res=>{
+    const from=pos.slice(),t0=performance.now();ms=Math.max(200,ms);
+    const step=now=>{
+      const t=Math.min(1,(now-t0)/ms),e=t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2;
+      for(const k in target)pos[k]=from[k]+(target[k]-from[k])*e;
+      render();t<1?requestAnimationFrame(step):res();
+    };requestAnimationFrame(step);
+  });
+}
+async function goPlace(k){
+  const [x,y]=PLACES[k],cur=loc();
+  if(cur===k&&pos[2]>=TRAVEL-10)return;
+  if(pos[2]<TRAVEL-5)await tween({2:TRAVEL},(TRAVEL-pos[2])*2);
+  if(cur!==k&&cur!=='zero'&&k!=='zero'){
+    const z=PLACES.zero;await tween({0:z[0],1:z[1]},Math.hypot(pos[0]-z[0],pos[1]-z[1])*1.4);
+  }
+  await tween({0:x,1:y},Math.hypot(pos[0]-x,pos[1]-y)*1.4);
+}
+const mj={};
+setInterval(()=>{let ch=false;for(const n in mj){const a=AXES[n],np=Math.min(a.max,Math.max(a.min,pos[n]+mj[n]*mockSpd));if(np!==pos[n]){pos[n]=np;ch=true}}if(ch)render()},40);
+const INIT=[],idMap={};
+(()=>{
+  let id=400;
+  [['home','Home点'],['zero','工作区原点'],['b1','电池仓1号位'],['b2','电池仓2号位'],['b3','电池仓3号位'],['uav','M400上方']].forEach(([k,nm])=>['X','Y','Z'].forEach((ax,i)=>{
+    const v=PLACES[k][i];INIT.push({name:`${nm}机械臂${ax}轴`,realPosition:String(v),defaultPosition:String(v),id:String(id)});idMap[id]=[k,i];id+=2;
+  }));
+  [['升降平台上升位',200],['归中X轴向内位',100],['归中Y轴向内位',100],['收桨X轴向内位',150],['收桨Y轴向内位',150]].forEach(([n,v])=>{INIT.push({name:n,realPosition:String(v),defaultPosition:String(v),id:String(id)});id+=2});
+})();
+async function mockStep(cmd){
+  const err=m=>({code:0,msg:m,data:{}}),ok=(m='')=>({code:1,msg:m,data:{}});
+  const k=loc(),up=pos[2]>=250;
+  switch(cmd){
+    case 'requestLand': if(S.hasUav)return err('停机坪上有飞机，请使用 requestTakeoff');await tween({3:200},1500);return ok();
+    case 'takeoffClosing': if(S.hasUav)return err('停机坪上有飞机，请使用 requestLandClose');await tween({3:0,4:0,5:0},1500);return ok();
+    case 'requestTakeoff': if(!S.hasUav)return err('停机坪无飞机');await tween({3:200,6:0,7:0},1500);S.folded=false;S.dev.gear='释放';render();return ok();
+    case 'requestLandClose':
+      if(!S.hasUav)return err('停机坪无飞机');
+      await tween({3:200},pos[3]<200?1200:200);await tween({4:100,5:100},800);await tween({4:0,5:0},600);S.dev.gear='固定';S.centered=true;await tween({3:0},1500);return ok();
+    case 'liftUp': await tween({3:200},1500);return ok();
+    case 'armToHome': await goPlace('home');return ok();
+    case 'armHomeToZero': if(k!=='home')return err('机械臂不在 Home 点');await goPlace('zero');return ok();
+    case 'armWorkToZero': if(k==='home')return err('机械臂在 Home 点，请使用 armHomeToZero');await goPlace('zero');return ok();
+    case 'armToBattery1':case 'armToBattery2':case 'armToBattery3': await goPlace('b'+cmd.slice(-1));return ok();
+    case 'armToUav': await goPlace('uav');return ok();
+    case 'jawGrabFromBattSlot':case 'jawReleaseToBattSlot':{
+      if(!/^b[123]$/.test(k)||!up)return err('机械臂未在电池仓上方');
+      const i=+k[1]-1,grab=cmd==='jawGrabFromBattSlot';
+      if(grab&&S.carry)return err('夹爪已持有电池');if(grab&&!S.slots[i])return err(`电池仓 ${i+1} 无电池`);
+      if(!grab&&!S.carry)return err('夹爪未持有电池');if(!grab&&S.slots[i])return err(`电池仓 ${i+1} 已有电池`);
+      S.open=true;render();await tween({2:8},800);
+      if(grab){S.open=false;render();await sleep(450);S.slots[i]=0;S.carry=true}else{S.open=true;S.carry=false;S.slots[i]=1;render();await sleep(350)}
+      render();await tween({2:TRAVEL},800);S.open=false;render();return ok();
+    }
+    case 'jawGrabFromUav':case 'jawReleaseToUav':{
+      if(k!=='uav'||!up)return err('机械臂未在无人机上方');
+      const grab=cmd==='jawGrabFromUav',az=pos[3]+80;
+      if(!S.hasUav)return err('停机坪无飞机');
+      if(grab&&S.carry)return err('夹爪已持有电池');if(grab&&!S.uavBatt)return err('M400 无电池');
+      if(!grab&&!S.carry)return err('夹爪未持有电池');if(!grab&&S.uavBatt)return err('M400 已有电池');
+      S.open=true;render();await tween({2:az},900);
+      if(grab){S.open=false;render();await sleep(450);S.uavBatt=false;S.carry=true}else{S.open=true;S.carry=false;S.uavBatt=true;render();await sleep(350)}
+      render();await tween({2:TRAVEL},900);S.open=false;render();return ok();
+    }
+    case 'jawUavPower': if(k!=='uav'||!up)return err('机械臂未在无人机上方');await tween({2:pos[3]+112},700);await sleep(900);await tween({2:TRAVEL},700);S.dev.uavPower^=1;render();return ok();
+    case 'jawUavMatch': await goPlace('zero');await sleep(900);return ok();
+    case 'center': if(pos[3]<190)return err('停机坪未升起到位');await tween({4:100,5:100},800);await tween({4:0,5:0},600);S.centered=true;return ok();
+    case 'Propeller': if(!S.centered)return err('请先执行归中');await tween({6:150,7:150},1300);S.folded=true;return ok();
+    case 'jawRelease': S.open=true;render();await sleep(300);return ok();
+    case 'jawFixed': S.open=false;render();await sleep(300);return ok();
+  }
+  return err('未知命令：'+cmd);
+}
+async function mockFunc(cmd){
+  const ok=(m='success')=>({code:1,msg:m}),D=S.dev;
+  switch(cmd){
+    case 'requestLand':case 'takeoffClosing':case 'requestTakeoff':case 'requestLandClose': {const r=await mockStep(cmd);return {code:r.code,msg:r.msg||'success'}}
+    case 'errRest':case 'clear':case 'matchStart': await sleep(500);return ok();
+    case 'replace': await goPlace('uav');await tween({2:pos[3]+80},500);await tween({2:TRAVEL},500);await goPlace('b2');await tween({2:8},500);await tween({2:TRAVEL},500);await goPlace('zero');return ok();
+    case 'undercartRelease': D.gear='释放';render();await sleep(500);return ok();
+    case 'undercartFixed': D.gear='固定';render();await sleep(500);return ok();
+    case 'power': await sleep(900);return ok();
+    case 'fingerOpen': S.open=true;render();await sleep(300);return ok();
+    case 'fingerClose': S.open=false;render();await sleep(300);return ok();
+    case 'rcOpen': D.rc=1;render();return ok();case 'rcClose': D.rc=0;render();return ok();
+    case 'lightOff': D.light='关';render();return ok();
+    case 'uavPower': D.uavPower^=1;render();await sleep(500);return ok();
+    case 'liveOn': D.live=1;render();return ok();case 'liveOff': D.live=0;render();return ok();
+    case 'acOpen': D.ac=1;render();return ok();case 'acClose': D.ac=0;render();return ok();
+  }
+  return {code:0,msg:'未知命令：'+cmd};
+}
+async function mockApi(method,path,body){
+  await sleep(60+Math.random()*80);
+  switch(path){
+    case '/api/stepDebug': return mockStep(body.cmd);
+    case '/api/functionDebug': return mockFunc(body.cmd);
+    case '/api/jobDebug': body.enable?mj[body.num]=body.direction:delete mj[body.num];return {code:1,msg:''};
+    case '/api/getAxisPosition': return {code:0,msg:'success !',data:pos.map((p,i)=>({num:i,position:String(Math.round(p))}))};
+    case '/api/getInitialPosition': return {code:1,msg:'success !',data:INIT};
+    case '/api/setInitialPosition':{
+      const r=INIT.find(x=>x.id===body.id);if(!r)return {code:0,msg:'坐标 ID 不存在'};
+      r.realPosition=String(body.realPosition);const m=idMap[body.id];
+      if(m&&!isNaN(Number(body.realPosition))){PLACES[m[0]][m[1]]=Number(body.realPosition);render()}
+      return {code:1,msg:'success !'};
+    }
+  }
+  return {code:1,msg:'mock'};
+}
+
+/* ================= 启动 ================= */
+syncMode();renderAxes();renderInit();render();updateLogCount();
+refreshAxes(true);loadInit(true);
+</script>
+</body>
+</html>
