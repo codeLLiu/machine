@@ -38,7 +38,7 @@ export const ARM_POSES = {
   uav: { x: 380, y: -250 },
 }
 
-export const BATTERY_PICK_Z = 200
+export const BATTERY_PICK_Z = 55
 /** 停机坪升起位 */
 export const ARM_LIFT_UP = 240
 /** 判断「机械臂在某点上方」的容差（mm） */
@@ -253,6 +253,15 @@ export function useArmRobot() {
   const pressing = ref(false)
   const coords = ref<InitialPositionItem[]>(DEFAULT_INITIAL_POSITIONS.map((item) => ({ ...item })))
   const jogScale = ref(0.5)
+  /** 停机坪上是否有飞机（仿真开关，影响停机坪流程的前提） */
+  const hasUav = ref(true)
+  /** 起落架状态 */
+  const gear = ref<'固定' | '释放'>('固定')
+  /** 压缩机 / 遥控器 / 灯光 / 推流 */
+  const ac = ref(false)
+  const rc = ref(false)
+  const light = ref(true)
+  const live = ref(false)
 
   let motion: Motion | null = null
   const jogs: Record<number, number> = {}
@@ -556,6 +565,49 @@ export function useArmRobot() {
     await sleep(420)
   }
 
+  /* ---------- 停机坪流程 ---------- */
+
+  async function requestLand(): Promise<void> {
+    await animate({ 3: ARM_LIFT_UP }, 1100)
+  }
+
+  async function takeoffClosing(): Promise<void> {
+    await animate({ 3: 0, 4: 0, 5: 0 }, 1100)
+    centered.value = false
+  }
+
+  async function requestTakeoff(): Promise<void> {
+    await animate({ 3: ARM_LIFT_UP, 6: 0, 7: 0 }, 1100)
+    folded.value = false
+    gear.value = '释放'
+  }
+
+  async function requestLandClose(): Promise<void> {
+    if (axes.value[3] < ARM_LIFT_UP - 10) await animate({ 3: ARM_LIFT_UP }, 900)
+    await animate({ 4: 80, 5: 80 }, 600)
+    await sleep(240)
+    await animate({ 4: 0, 5: 0 }, 520)
+    centered.value = true
+    gear.value = '固定'
+    await animate({ 3: 0 }, 1100)
+  }
+
+  /* ---------- 单独功能（功能调试页签） ---------- */
+
+  async function replaceBattery(): Promise<void> {
+    await armToUav()
+    await moveArmVerticalTo(uavPickZ(), 620)
+    await moveArmVerticalTo(uavPickZ() + 90, 460)
+    await armToBattery(1)
+    await moveArmVerticalTo(BATTERY_PICK_Z, 620)
+    await moveArmVerticalTo(BATTERY_PICK_Z + 90, 460)
+    await armHomeToZero()
+  }
+
+  async function idle(ms = 560): Promise<void> {
+    await sleep(ms)
+  }
+
   const RUNNERS: Record<string, () => Promise<void>> = {
     armToHome,
     armHomeToZero,
@@ -575,6 +627,65 @@ export function useArmRobot() {
     Propeller: propeller,
     jawRelease,
     jawFixed,
+    /* 停机坪流程 */
+    requestLand,
+    takeoffClosing,
+    requestTakeoff,
+    requestLandClose,
+    /* 单独功能 */
+    errRest: () => idle(520),
+    clear: () => idle(420),
+    matchStart: () => idle(520),
+    power: () => idle(900),
+    replace: replaceBattery,
+    undercartRelease: async () => {
+      gear.value = '释放'
+      await idle(420)
+    },
+    undercartFixed: async () => {
+      gear.value = '固定'
+      await idle(420)
+    },
+    fingerOpen: async () => {
+      jaw.value = 1
+      await idle(300)
+    },
+    fingerClose: async () => {
+      jaw.value = 0
+      await idle(300)
+    },
+    rcOpen: async () => {
+      rc.value = true
+      await idle(220)
+    },
+    rcClose: async () => {
+      rc.value = false
+      await idle(220)
+    },
+    lightOff: async () => {
+      light.value = false
+      await idle(220)
+    },
+    uavPower: async () => {
+      uavOn.value = !uavOn.value
+      await idle(420)
+    },
+    liveOn: async () => {
+      live.value = true
+      await idle(220)
+    },
+    liveOff: async () => {
+      live.value = false
+      await idle(220)
+    },
+    acOpen: async () => {
+      ac.value = true
+      await idle(220)
+    },
+    acClose: async () => {
+      ac.value = false
+      await idle(220)
+    },
   }
 
   /* ---------- 前提条件 ---------- */
@@ -615,6 +726,14 @@ export function useArmRobot() {
         return centered.value ? null : '需先执行「执行一次归中」'
       case 'jawRelease':
         return carrying.value ? '夹爪携物时请使用对应的放下命令' : null
+      case 'requestLand':
+        return hasUav.value ? '停机坪上有飞机，请使用「升起并松开起落架」' : null
+      case 'takeoffClosing':
+        return hasUav.value ? '停机坪上有飞机，请使用「归中并下降」' : null
+      case 'requestTakeoff':
+        return hasUav.value ? null : '停机坪上没有飞机'
+      case 'requestLandClose':
+        return hasUav.value ? null : '停机坪上没有飞机'
       default:
         return null
     }
@@ -640,6 +759,12 @@ export function useArmRobot() {
     folded.value = false
     matching.value = false
     pressing.value = false
+    hasUav.value = true
+    gear.value = '固定'
+    ac.value = false
+    rc.value = false
+    light.value = true
+    live.value = false
     resetCoords()
   }
 
@@ -656,6 +781,12 @@ export function useArmRobot() {
     pressing,
     coords,
     jogScale,
+    hasUav,
+    gear,
+    ac,
+    rc,
+    light,
+    live,
     jogStart,
     jogStop,
     jogStopAll,

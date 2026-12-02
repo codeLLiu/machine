@@ -72,13 +72,13 @@ export interface CameraInfo {
   rtsp: string
   flv: string
   isPushing: boolean
-  disabled: number
+  enabled: boolean
 }
 
 export interface CameraConfigPayload {
   id: number
   name: string
-  disabled: number
+  enabled: boolean
   rtsp: string
 }
 

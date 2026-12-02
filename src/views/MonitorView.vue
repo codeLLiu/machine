@@ -78,7 +78,7 @@ async function stop(ids: number[]): Promise<void> {
 }
 
 function startAll(): void {
-  void start(cameras.value.filter((camera) => !camera.disabled).map((camera) => camera.id))
+  void start(cameras.value.filter((camera) => camera.enabled).map((camera) => camera.id))
 }
 
 function stopAll(): void {
@@ -146,13 +146,13 @@ onBeforeUnmount(() => {
           </div>
           <span
             class="tag"
-            :class="camera.disabled ? 'tag--muted' : camera.isPushing ? 'tag--success' : 'tag--muted'"
+            :class="!camera.enabled ? 'tag--muted' : camera.isPushing ? 'tag--success' : 'tag--muted'"
           >
-            {{ camera.disabled ? '已禁用' : camera.isPushing ? '视频中' : '待机' }}
+            {{ !camera.enabled ? '已禁用' : camera.isPushing ? '视频中' : '待机' }}
           </span>
         </header>
 
-        <div class="screen" :class="{ 'is-live': camera.isPushing && !camera.disabled }">
+        <div class="screen" :class="{ 'is-live': camera.isPushing && camera.enabled }">
           <div class="screen__bg" />
           <div class="screen__grid" />
           <div class="screen__scan" />
@@ -188,10 +188,10 @@ onBeforeUnmount(() => {
           </div>
 
           <div class="screen__idle">
-            <AppIcon :name="camera.disabled ? 'lock' : 'camera'" :size="26" />
-            <p>{{ camera.disabled ? '该通道已禁用' : '视频未启动' }}</p>
+            <AppIcon :name="!camera.enabled ? 'lock' : 'camera'" :size="26" />
+            <p>{{ !camera.enabled ? '该通道已禁用' : '视频未启动' }}</p>
             <button
-              v-if="!camera.disabled"
+              v-if="camera.enabled"
               class="btn btn--sm"
               type="button"
               :disabled="isBusy(camera.id)"
@@ -259,8 +259,8 @@ onBeforeUnmount(() => {
                 </span>
               </td>
               <td>
-                <span class="tag" :class="camera.disabled ? 'tag--muted' : 'tag--info'">
-                  {{ camera.disabled ? '已禁用' : '已启用' }}
+                <span class="tag" :class="!camera.enabled ? 'tag--muted' : 'tag--info'">
+                  {{ !camera.enabled ? '已禁用' : '已启用' }}
                 </span>
               </td>
               <td class="mono dim rtsp-cell" :title="camera.rtsp">{{ camera.rtsp }}</td>

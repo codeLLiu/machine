@@ -172,6 +172,7 @@ export async function fetchCameras(): Promise<CameraInfo[]> {
     const raw = camera as unknown as {
       id: unknown
       name: string
+      enabled?: unknown
       disabled?: unknown
       rtsp?: string
       flv?: string
@@ -179,10 +180,11 @@ export async function fetchCameras(): Promise<CameraInfo[]> {
       isPublishing?: unknown
     }
     const pushing = raw.isPushing ?? raw.isPublishing
+    const enabled = raw.enabled ?? (raw.disabled === 0 || raw.disabled === '0' || raw.disabled === false)
     return {
       id: Number(raw.id),
       name: raw.name ?? '',
-      disabled: Number(raw.disabled ?? 0),
+      enabled: enabled === true || enabled === 1 || enabled === '1' || enabled === 'true',
       rtsp: normalizeMediaUrl(raw.rtsp),
       flv: normalizeMediaUrl(raw.flv),
       isPushing: pushing === true || pushing === 1 || pushing === '1' || pushing === 'true',
@@ -192,10 +194,10 @@ export async function fetchCameras(): Promise<CameraInfo[]> {
 
 export async function saveCameras(list: CameraInfo[]): Promise<void> {
   if (camMockEnabled()) return
-  const request: CameraConfigPayload[] = list.map(({ id, name, disabled, rtsp }) => ({
+  const request: CameraConfigPayload[] = list.map(({ id, name, enabled, rtsp }) => ({
     id,
     name,
-    disabled,
+    enabled,
     rtsp,
   }))
   const response = await call<ApiResult>('/api/setCamera', json(request))

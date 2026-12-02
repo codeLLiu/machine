@@ -48,23 +48,23 @@ const editForm = reactive({
   id: 0,
   name: '',
   rtsp: '',
-  disabled: false,
+  enabled: true,
 })
 
 let pollTimer = 0
 let clockTimer = 0
 let refreshTimer = 0
 
-const enabledCameras = computed(() => cameras.value.filter((camera) => camera.disabled !== 1))
+const enabledCameras = computed(() => cameras.value.filter((camera) => camera.enabled))
 const pushingCount = computed(
-  () => cameras.value.filter((camera) => camera.disabled !== 1 && camera.isPushing).length,
+  () => cameras.value.filter((camera) => camera.enabled && camera.isPushing).length,
 )
-const disabledCount = computed(() => cameras.value.filter((camera) => camera.disabled === 1).length)
+const disabledCount = computed(() => cameras.value.filter((camera) => !camera.enabled).length)
 const idleCount = computed(
-  () => cameras.value.filter((camera) => camera.disabled !== 1 && !camera.isPushing).length,
+  () => cameras.value.filter((camera) => camera.enabled && !camera.isPushing).length,
 )
 const allEnabled = computed(
-  () => cameras.value.length > 0 && cameras.value.every((camera) => camera.disabled !== 1),
+  () => cameras.value.length > 0 && cameras.value.every((camera) => camera.enabled),
 )
 const isAnyBusy = computed(
   () => Boolean(batchBusy.value) || Object.values(busy).some((value) => value !== null),
@@ -107,7 +107,7 @@ function cameraName(camera: CameraInfo): string {
 }
 
 function statusTone(camera: CameraInfo): 'live' | 'idle' | 'disabled' | 'error' {
-  if (camera.disabled === 1) return 'disabled'
+  if (!camera.enabled) return 'disabled'
   if (camera.isPushing) return previewStatus[camera.id] === 'error' ? 'error' : 'live'
   return 'idle'
 }
@@ -121,7 +121,7 @@ function statusLabel(camera: CameraInfo): string {
 }
 
 function previewSrc(camera: CameraInfo): string {
-  if (!previewEnabled.value || camera.disabled === 1) return ''
+  if (!previewEnabled.value || !camera.enabled) return ''
   return streamUrls[camera.id] || camera.flv || ''
 }
 
@@ -134,7 +134,7 @@ function posterHidden(camera: CameraInfo): boolean {
 }
 
 function previewPaused(camera: CameraInfo): boolean {
-  return !previewEnabled.value && camera.isPushing && camera.disabled !== 1
+  return !previewEnabled.value && camera.isPushing && camera.enabled
 }
 
 function playerKey(camera: CameraInfo): string {
@@ -144,7 +144,7 @@ function playerKey(camera: CameraInfo): string {
 function previewTitle(camera: CameraInfo): string {
   if (busy[camera.id] === 'start') return '正在启动视频'
   if (busy[camera.id] === 'stop') return '正在停止视频'
-  if (camera.disabled === 1) return '通道已禁用'
+  if (!camera.enabled) return '通道已禁用'
   if (!camera.isPushing) return '尚未启动视频'
   if (!previewEnabled.value) return '实时预览已暂停'
   if (previewStatus[camera.id] === 'error') return '画面加载失败'
@@ -157,7 +157,7 @@ function previewTitle(camera: CameraInfo): string {
 function previewHint(camera: CameraInfo): string {
   if (busy[camera.id] === 'start') return '正在启动视频，请稍候'
   if (busy[camera.id] === 'stop') return '正在停止视频'
-  if (camera.disabled === 1) return '启用通道后可启动视频并查看实时画面'
+  if (!camera.enabled) return '启用通道后可启动视频并查看实时画面'
   if (!camera.isPushing) return '启动视频后即可在此查看实时画面'
   if (!previewEnabled.value) return '打开实时预览即可查看当前画面'
   if (previewStatus[camera.id] === 'error') return '请检查视频流地址或点击重试'
@@ -170,7 +170,7 @@ function applyPreviewPresence(): void {
   for (const camera of cameras.value) {
     if (!previewEnabled.value) {
       previewStatus[camera.id] = 'idle'
-    } else if (camera.isPushing && camera.disabled !== 1 && (streamUrls[camera.id] || camera.flv)) {
+    } else if (camera.isPushing && camera.enabled && (streamUrls[camera.id] || camera.flv)) {
       previewStatus[camera.id] = 'connecting'
     }
   }
@@ -211,7 +211,7 @@ function syncMediaState(): void {
   }
 
   for (const camera of cameras.value) {
-    if (camera.disabled === 1 || !camera.isPushing) {
+    if (!camera.enabled || !camera.isPushing) {
       delete streamUrls[camera.id]
       previewStatus[camera.id] = 'idle'
       continue
@@ -257,7 +257,7 @@ function isSuccess(result: { result: number | boolean } | undefined): boolean {
 async function startCameras(ids: number[]): Promise<void> {
   if (batchBusy.value) return
   const targets = cameras.value.filter(
-    (camera) => ids.includes(camera.id) && camera.disabled !== 1 && !busy[camera.id],
+    (camera) => ids.includes(camera.id) && camera.enabled && !busy[camera.id],
   )
   if (!targets.length) {
     toast.warning('没有可启动的通道', '已禁用的通道需要先启用')
@@ -384,49 +384,48 @@ function requestStopAll(): void {
   confirmKind.value = 'stop-all'
 }
 
-async function setDisabledOne(camera: CameraInfo, next: 0 | 1): Promise<void> {
-  if (busy[camera.id] || batchBusy.value || camera.disabled === next) return
-  const previous = camera.disabled
-  camera.disabled = next
+async function setEnabledOne(camera: CameraInfo, next: boolean): Promise<void> {
+  if (busy[camera.id] || batchBusy.value || camera.enabled === next) return
+  const previous = camera.enabled
+  camera.enabled = next
   busy[camera.id] = 'disable'
 
   try {
     await saveCameras([camera])
-    if (next === 1 && camera.isPushing) {
+    if (!next && camera.isPushing) {
       camera.isPushing = false
       delete streamUrls[camera.id]
       previewStatus[camera.id] = 'idle'
       await stopStream([camera.id]).catch(() => undefined)
     }
     nestStore.setCameras(cameras.value)
-    toast.success(next === 1 ? '已禁用通道推流' : '已启用通道推流', cameraName(camera))
+    toast.success(next ? '已启用通道推流' : '已禁用通道推流', cameraName(camera))
   } catch (error) {
-    camera.disabled = previous
-    toast.apiError(next === 1 ? '禁用失败' : '启用失败', error, '请稍后重试')
+    camera.enabled = previous
+    toast.apiError(next ? '启用失败' : '禁用失败', error, '请稍后重试')
   } finally {
     busy[camera.id] = null
   }
 }
 
-function onToggleDisabled(camera: CameraInfo, event: Event): void {
-  const next = (event.target as HTMLInputElement).checked ? 1 : 0
-  void setDisabledOne(camera, next)
+function onToggleEnabled(camera: CameraInfo, event: Event): void {
+  void setEnabledOne(camera, (event.target as HTMLInputElement).checked)
 }
 
-async function applyAllDisabled(disabled: 0 | 1): Promise<void> {
+async function applyAllEnabled(enabled: boolean): Promise<void> {
   if (!cameras.value.length || batchBusy.value) return
-  if (disabled === 1 ? disabledCount.value === cameras.value.length : allEnabled.value) {
-    toast.info(disabled === 1 ? '全部通道已禁用' : '全部通道已启用')
+  if (enabled ? allEnabled.value : disabledCount.value === cameras.value.length) {
+    toast.info(enabled ? '全部通道已启用' : '全部通道已禁用')
     return
   }
 
   const previous = cameras.value.map((camera) => ({ ...camera }))
-  cameras.value = cameras.value.map((camera) => ({ ...camera, disabled }))
-  batchBusy.value = disabled === 1 ? 'disable' : 'enable'
+  cameras.value = cameras.value.map((camera) => ({ ...camera, enabled }))
+  batchBusy.value = enabled ? 'enable' : 'disable'
 
   try {
     await saveCameras(cameras.value)
-    if (disabled === 1) {
+    if (!enabled) {
       const pushingIds = previous.filter((camera) => camera.isPushing).map((camera) => camera.id)
       if (pushingIds.length) {
         await stopStream(pushingIds).catch(() => undefined)
@@ -439,7 +438,7 @@ async function applyAllDisabled(disabled: 0 | 1): Promise<void> {
     }
     nestStore.setCameras(cameras.value)
     toast.success(
-      disabled === 1 ? '已禁用全部通道推流' : '已启用全部通道推流',
+      enabled ? '已启用全部通道推流' : '已禁用全部通道推流',
       `共 ${cameras.value.length} 路`,
     )
   } catch (error) {
@@ -455,7 +454,7 @@ function openEdit(camera: CameraInfo): void {
   editForm.id = camera.id
   editForm.name = cameraName(camera)
   editForm.rtsp = camera.rtsp
-  editForm.disabled = camera.disabled === 1
+  editForm.enabled = camera.enabled
   editError.value = ''
   editOpen.value = true
 }
@@ -489,18 +488,18 @@ async function saveEdit(): Promise<void> {
     return
   }
 
-  const nextDisabled = editForm.disabled ? 1 : 0
+  const nextEnabled = editForm.enabled
   const rtspChanged = rtsp !== camera.rtsp
   editSaving.value = true
 
   try {
-    await saveCameras([{ ...camera, name, rtsp, disabled: nextDisabled }])
+    await saveCameras([{ ...camera, name, rtsp, enabled: nextEnabled }])
     const wasPushing = camera.isPushing
     camera.name = name
     camera.rtsp = rtsp
-    camera.disabled = nextDisabled
+    camera.enabled = nextEnabled
 
-    if (wasPushing && (nextDisabled === 1 || rtspChanged)) {
+    if (wasPushing && (!nextEnabled || rtspChanged)) {
       camera.isPushing = false
       delete streamUrls[camera.id]
       previewStatus[camera.id] = 'idle'
@@ -549,7 +548,7 @@ async function runConfirm(): Promise<void> {
   if (!kind) return
   try {
     if (kind === 'disable-all') {
-      await applyAllDisabled(1)
+      await applyAllEnabled(false)
     } else if (kind === 'stop-all') {
       await stopCameras(cameras.value.filter((camera) => camera.isPushing).map((camera) => camera.id))
     }
@@ -678,7 +677,7 @@ onBeforeUnmount(() => {
             class="cam-ctl cam-ctl--sm"
             type="button"
             :disabled="isAnyBusy || !cameras.length || allEnabled"
-            @click="applyAllDisabled(0)"
+            @click="applyAllEnabled(true)"
           >
             <AppIcon name="unlock" :size="13" />
             {{ batchBusy === 'enable' ? '启动中' : '启动全部推流' }}
@@ -718,8 +717,8 @@ onBeforeUnmount(() => {
           :key="camera.id"
           class="cam-card"
           :class="{
-            'cam-card--disabled': camera.disabled === 1,
-            'cam-card--live': camera.isPushing && camera.disabled !== 1,
+            'cam-card--disabled': !camera.enabled,
+            'cam-card--live': camera.isPushing && camera.enabled,
           }"
         >
           <div class="cam-media" :data-cam-id="camera.id">
@@ -738,7 +737,7 @@ onBeforeUnmount(() => {
                   :name="
                     busy[camera.id] === 'start'
                       ? 'refresh'
-                      : camera.disabled === 1
+                      : !camera.enabled
                         ? 'lock'
                         : previewStatus[camera.id] === 'error'
                           ? 'signalOff'
@@ -752,11 +751,11 @@ onBeforeUnmount(() => {
               <small>{{ previewHint(camera) }}</small>
 
               <button
-                v-if="camera.disabled === 1 && !busy[camera.id]"
+                v-if="!camera.enabled && !busy[camera.id]"
                 class="cam-media__btn"
                 type="button"
                 :disabled="isAnyBusy"
-                @click="setDisabledOne(camera, 0)"
+                @click="setEnabledOne(camera, true)"
               >
                 启用通道
               </button>
@@ -815,7 +814,7 @@ onBeforeUnmount(() => {
                 <strong>{{ cameraName(camera) }}</strong>
                 <span>{{ channelOf(camera.id).scene }}</span>
               </div>
-              <span v-if="camera.isPushing && camera.disabled !== 1" class="cam-media__time mono">
+              <span v-if="camera.isPushing && camera.enabled" class="cam-media__time mono">
                 {{ clockText }}
               </span>
             </div>
@@ -856,12 +855,12 @@ onBeforeUnmount(() => {
                 <label class="switch cam-toggle">
                   <input
                     type="checkbox"
-                    :checked="camera.disabled === 1"
+                    :checked="camera.enabled"
                     :disabled="isAnyBusy"
-                    @change="onToggleDisabled(camera, $event)"
+                    @change="onToggleEnabled(camera, $event)"
                   />
                   <span class="switch__track" />
-                  禁用推流
+                  启用推流
                 </label>
               </div>
 
@@ -879,14 +878,14 @@ onBeforeUnmount(() => {
                 v-else
                 class="cam-card__action"
                 type="button"
-                :disabled="isAnyBusy || camera.disabled === 1"
+                :disabled="isAnyBusy || !camera.enabled"
                 @click="startCameras([camera.id])"
               >
                 <AppIcon :name="busy[camera.id] === 'start' ? 'refresh' : 'play'" :size="14" :class="{ spin: busy[camera.id] === 'start' }" />
                 {{
                   busy[camera.id] === 'start'
                     ? '正在启动…'
-                    : camera.disabled === 1
+                    : !camera.enabled
                       ? '通道已禁用'
                       : '启动视频'
                 }}
@@ -961,11 +960,11 @@ onBeforeUnmount(() => {
 
               <div class="cam-dialog__switch">
                 <div>
-                  <strong>禁用推流</strong>
-                  <small>禁用后该通道不会对外提供视频流</small>
+                  <strong>启用推流</strong>
+                  <small>关闭后该通道不会对外提供视频流</small>
                 </div>
                 <label class="switch">
-                  <input v-model="editForm.disabled" type="checkbox" />
+                  <input v-model="editForm.enabled" type="checkbox" />
                   <span class="switch__track" />
                 </label>
               </div>
