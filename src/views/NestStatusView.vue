@@ -245,11 +245,6 @@ const isMini = computed(() => appStore.sidebarCollapsed && !isMobile.value)
                     </span>
                   </div>
                 </div>
-                <div>
-                  <span class="dash">•</span>
-                  <span class="dash_title">SN：</span>
-                  <span class="dash_text">{{ systemInfo?.sn || '--' }}</span>
-                </div>
               </div>
             </div>
           </div>
