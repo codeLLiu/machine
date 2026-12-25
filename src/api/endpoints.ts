@@ -98,7 +98,7 @@ export async function fetchSystem(): Promise<SystemInfo> {
       throw new ApiError(typeof record.msg === 'string' && record.msg ? record.msg : '操作失败', record.code)
     }
     /**
-     * Apifox 定义为 data.deviceId + data.ver + data.sn，设备实机当前返回扁平
+     * Apifox 定义为 data.deviceId + data.ver + data.sn + data.type，设备实机当前返回扁平
      * deviceId + version。这里统一收敛为 SystemInfo，兼容两种响应形态。
      */
     const envelope = record.data
@@ -110,9 +110,10 @@ export async function fetchSystem(): Promise<SystemInfo> {
       deviceId: String(source.deviceId ?? ''),
       ver: String(source.ver ?? source.version ?? ''),
       sn: String(source.sn ?? ''),
+      type: String(source.type ?? ''),
     }
   }
-  return { deviceId: '', ver: '', sn: '' }
+  return { deviceId: '', ver: '', sn: '', type: '' }
 }
 
 export async function fetchPlc(): Promise<PlcConfig> {

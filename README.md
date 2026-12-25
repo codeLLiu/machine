@@ -93,7 +93,7 @@ src/
 | PLC | `GET /api/getPlc`、`POST /api/setPlc` |
 | MQTT | `GET /api/getMqtt`、`POST /api/setMqtt`、`POST /api/uploadCert`；设备 ID 优先取 `GET /api/getMqtt` 的 `data.deviceId`，并兼容 `GET /api/getSystem` |
 | 摄像头 | `GET /api/getCamera`（读取配置）、`POST /api/setCamera`（推流启停配置）、`POST /api/startStream`（启动视频）、`POST /api/stopStream`（停止视频） |
-| 系统 | `GET /api/getSystem`（设备编号 / 固件版本）、`POST /api/setSystem`、`POST /api/reboot` |
+| 系统 | `GET /api/getSystem`（设备编号 / 固件版本 / SN / 设备类型）、`POST /api/setSystem`、`POST /api/reboot` |
 | 调试 | `POST /api/testRead`、`POST /api/testWrite`、`POST /api/functionDebug`、`POST /api/stepDebug`、`POST /api/jobDebug`、`GET /api/getAxisPosition`、`GET /api/getInitialPosition`、`POST /api/setInitialPosition` |
 | 错误码 | `GET /api/getPlcErr`、`POST /api/clearPlcErr` |
 | 日志 | `GET /api/getActionLog`（`fetchActionLogs()` 已封装，参数走 query string，暂无 UI 调用） |

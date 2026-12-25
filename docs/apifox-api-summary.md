@@ -471,11 +471,11 @@
 
 #### `GET /api/getSystem` 获取系统参数
 
-- **用途**：读取设备 ID、固件版本号与设备 SN；`GET /api/getMqtt` 当前也会返回 `data.deviceId`，本接口可作为前端兼容的设备编号来源。
+- **用途**：读取设备 ID、固件版本号、设备 SN 与设备类型；`GET /api/getMqtt` 当前也会返回 `data.deviceId`，本接口可作为前端兼容的设备编号来源。
 - **请求参数**：Query 无；Body 无（`type=none`）。
-- **响应字段**：`code` integer 必填；`msg` string 必填；`data` object 必填，包含 `data.deviceId` string 必填（设备 ID）、`data.ver` string 必填（固件版本号）、`data.sn` string 必填（设备 SN）。
-- **响应示例**：`{"code":0,"msg":"","data":{"deviceId":"JBYUAD-D32C154FE8989","ver":"v 1.0.0","sn":"fdsafdsfdsfdsf"}}`
-- **Apifox 备注**：响应示例使用 `code=0`；schema 未对 `code` 取值作文字说明。2026-12-25 复核时，`data.sn` 位于 `data.ver` 之后，标题为“设备sn”。
+- **响应字段**：`code` integer 必填；`msg` string 必填；`data` object 必填，包含 `data.deviceId` string 必填（设备 ID）、`data.ver` string 必填（固件版本号）、`data.sn` string 必填（设备 SN）、`data.type` string 必填（设备类型）。
+- **响应示例**：`{"code":0,"msg":"","data":{"deviceId":"JBYUAD-D32C154FE8989","ver":"v 1.0.0","sn":"fdsafdsfdsfdsf","type":"weqwewq"}}`
+- **Apifox 备注**：响应示例使用 `code=0`；schema 未对 `code` 取值作文字说明。2026-12-25 复核时，`data.sn` 位于 `data.ver` 之后，`data.type` 位于 `data.sn` 之后，标题分别为“设备sn”和“设备类型”。
 
 #### `POST /api/setSystem` 设置系统参数
 
@@ -557,7 +557,7 @@
 | `/api/getRunStatus` | 响应只有 `{data:{...}}`，无 `code/msg`；示例含旧字段 `Temperature` / `Humidity` / `mvUav0`，并缺失大量 schema required 字段 | `fetchRunStatus()` 特判 `data` 信封；`normalizeRunStatus()` 映射旧字段并补默认值 | 不要对该接口套 `code=1` 校验；推动后端返回完整 schema 字段，保留归一化兜底 |
 | `/api/getPlcErr` | GET，但 Apifox 里 `requestBody.type=application/json` 且空对象 schema；响应 `{code,msg,data:[]}` | `fetchPlcErrors()` GET 无 body；`unwrap()` 取数组，也兼容对象里第一个数组字段 | 删除 Apifox 中 GET 的 requestBody 建模；前端兼容逻辑可保留 |
 | `/api/testRead` | 响应顶层是 `{code,msg,value:int[]}`，不是 `data`；示例 `code=1` | `readRegisters()` 调用 `unwrap()` 后返回原 response，因此能拿到 `value` | 明确为信封例外；若后端改成 `data.value`，需同步改前端 |
-| `/api/getSystem` | schema `{code,msg,data:{deviceId,ver,sn}}`，但成功示例是 `code:0`；`GET /api/getMqtt` 当前也返回 `deviceId` | `fetchSystem()` 特判 `code=0` / `code=1` 为成功，并兼容扁平 `deviceId` / `version` 与 `data.deviceId` / `data.ver` / `data.sn`；概览基本信息卡展示设备编号、版本与 SN；MQTT 配置页仍从该接口读取设备 ID | 统一为 `code=1`；当前前端保留 `code=0` 兼容，不要全局放宽 `unwrap`；设备端需实际返回 `sn` |
+| `/api/getSystem` | schema `{code,msg,data:{deviceId,ver,sn,type}}`，但成功示例是 `code:0`；`GET /api/getMqtt` 当前也返回 `deviceId` | `fetchSystem()` 特判 `code=0` / `code=1` 为成功，并兼容扁平 `deviceId` / `version` 与 `data.deviceId` / `data.ver` / `data.sn` / `data.type`；概览基本信息卡展示设备编号、SN、版本与类型；MQTT 配置页仍从该接口读取设备 ID | 统一为 `code=1`；当前前端保留 `code=0` 兼容，不要全局放宽 `unwrap`；设备端需实际返回 `sn` 与 `type` |
 | `/api/getAxisPosition` | schema `{code,msg,data:[{num,position}]}`，成功示例也是 `code:0` | `fetchAxisPositions()` 已特判 `code=0` / `code=1` 并直接读取 `data`；另有 `fetchAxisPosition()` 通用兼容函数 | 同 `/api/getSystem`；新代码优先使用 `fetchAxisPositions()` |
 | `/api/getActionLog` | 查询参数：`current` 必填 integer、`size` 必填且支持 10/20/50、`start/end` 可选字符串 `YYYY-MM-DD HH:mm:ss`；响应分页 `data:{current,pages,records,size,total}`；示例 `current:0` 疑似 0 基页码 | 已由 `fetchActionLogs()` 封装：GET query string、兼容 `code=0/1`、records 收敛为字符串；暂无页面调用 | 实机联调时确认 `current` 是 0 基还是 1 基；`records` 字段为 `time/level/action/msg/source/tid` |
 | `/api/getInitialPosition` | 响应 `{code,msg,data:[{name,realPosition,defaultPosition,id}]}`，说明 `1-成功 0-失败`，示例 `code=1` | `fetchInitialPositions()` 已实现，并按 `id` 去重；字段均为 string | 保持动态使用 `data[].id`，不要硬编码坐标清单 |

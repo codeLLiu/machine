@@ -65,6 +65,7 @@ export interface SystemInfo {
   deviceId: string
   ver: string
   sn: string
+  type: string
 }
 
 export interface CameraInfo {

@@ -228,8 +228,22 @@ const isMini = computed(() => appStore.sidebarCollapsed && !isMobile.value)
                 </div>
                 <div>
                   <span class="dash">•</span>
-                  <span class="dash_title">版本：</span>
-                  <span class="dash_text">{{ systemInfo?.ver || '--' }}</span>
+                  <span class="dash_title">SN：</span>
+                  <span class="dash_text">{{ systemInfo?.sn || '--' }}</span>
+                </div>
+                <div class="basic-info__row">
+                  <div class="basic-info__item">
+                    <span class="dash">•</span>
+                    <span class="dash_title">版本：</span>
+                    <span class="dash_text">{{ systemInfo?.ver || '--' }}</span>
+                  </div>
+                  <div class="basic-info__item basic-info__item--type">
+                    <span class="dash">•</span>
+                    <span class="dash_title">类型：</span>
+                    <span class="dash_text basic-info__type" :title="systemInfo?.type || ''">
+                      {{ systemInfo?.type || '--' }}
+                    </span>
+                  </div>
                 </div>
                 <div>
                   <span class="dash">•</span>
@@ -566,6 +580,30 @@ const isMini = computed(() => appStore.sidebarCollapsed && !isMobile.value)
   font-weight: 520;
   font-size: 12px;
   letter-spacing: 0.5px;
+}
+
+.basic-info__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: calc(var(--s) * 12);
+}
+
+.basic-info__item {
+  display: inline-flex;
+  align-items: baseline;
+  min-width: 0;
+}
+
+.basic-info__item--type {
+  justify-content: flex-end;
+  margin-left: auto;
+}
+
+.basic-info__type {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .summary-card__decor {
