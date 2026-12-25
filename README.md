@@ -84,7 +84,7 @@ src/
 
 ## 接口对接
 
-工程按 Apifox 文档对接机巢设备接口，**默认指向真实设备**。当前 Apifox 共 24 个业务接口，前端已调用其中 23 个；`GET /api/getActionLog` 尚未接入。
+工程按 Apifox 文档对接机巢设备接口，**默认指向真实设备**。Apifox 共 24 个业务接口，`src/api/endpoints.ts` 已全部类型化封装；其中 `GET /api/getActionLog` 由 `fetchActionLogs()` 提供分页查询能力，暂无页面调用（仅 API 层就绪）。
 
 | 模块 | 接口 |
 | --- | --- |
@@ -96,7 +96,7 @@ src/
 | 系统 | `GET /api/getSystem`（设备编号 / 固件版本）、`POST /api/setSystem`、`POST /api/reboot` |
 | 调试 | `POST /api/testRead`、`POST /api/testWrite`、`POST /api/functionDebug`、`POST /api/stepDebug`、`POST /api/jobDebug`、`GET /api/getAxisPosition`、`GET /api/getInitialPosition`、`POST /api/setInitialPosition` |
 | 错误码 | `GET /api/getPlcErr`、`POST /api/clearPlcErr` |
-| 日志 | `GET /api/getActionLog`（Apifox 已定义，前端暂未接入） |
+| 日志 | `GET /api/getActionLog`（`fetchActionLogs()` 已封装，参数走 query string，暂无 UI 调用） |
 
 > Apifox 当前 24 个接口中没有固件上传或升级下发接口。固件升级页已完成选包、本地校验和升级前置检查，升级执行按钮会在接口补齐后开放，当前不会向设备写入数据。
 

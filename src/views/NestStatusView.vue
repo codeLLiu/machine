@@ -89,7 +89,7 @@ const workStatusClass = computed(() => {
   const workStatus = nestStore.runStatus.workStatus
   if (workStatus === 1) return 'online-inline--green'
   if (workStatus === 2) return 'online-inline--red'
-  return 'online-inline--yellow'
+  return 'online-inline--green'
 })
 
 /** 后端时间可能是时间戳（数字/数字字符串，秒或毫秒）或日期字符串，统一组装成 YYYY-MM-DD HH:mm:ss */
@@ -230,6 +230,11 @@ const isMini = computed(() => appStore.sidebarCollapsed && !isMobile.value)
                   <span class="dash">•</span>
                   <span class="dash_title">版本：</span>
                   <span class="dash_text">{{ systemInfo?.ver || '--' }}</span>
+                </div>
+                <div>
+                  <span class="dash">•</span>
+                  <span class="dash_title">SN：</span>
+                  <span class="dash_text">{{ systemInfo?.sn || '--' }}</span>
                 </div>
               </div>
             </div>

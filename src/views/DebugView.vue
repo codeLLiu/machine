@@ -413,7 +413,7 @@ function syncInitRows(): void {
 
 function syncDrafts(): void {
   for (const key of Object.keys(initDrafts)) delete initDrafts[key]
-  for (const row of initRows.value) initDrafts[row.id] = row.realPosition
+  for (const row of initRows.value) initDrafts[row.id] = ''
 }
 
 async function loadInitial(silent = false): Promise<void> {
@@ -459,10 +459,19 @@ function liveText(coord: InitialPositionItem): string {
   return String(Math.round(axes.value[index]))
 }
 
+function defaultIsDifferent(coord: InitialPositionItem): boolean {
+  return coord.realPosition !== coord.defaultPosition
+}
+
+function draftIsDirty(coord: InitialPositionItem): boolean {
+  const draft = initDrafts[coord.id] ?? ''
+  return draft !== '' && draft !== coord.realPosition
+}
+
 function useCurrent(coord: InitialPositionItem): void {
-  const index = axisIndexForName(coord.name)
-  if (index < 0) return
-  initDrafts[coord.id] = String(Math.round(axes.value[index]))
+  const live = liveText(coord)
+  if (live === '—') return
+  initDrafts[coord.id] = live
 }
 
 function resetDraft(coord: InitialPositionItem): void {
@@ -874,21 +883,23 @@ onBeforeUnmount(() => {
         <div class="console-body">
           <!-- 单步调试 -->
           <div v-show="tab === 'step'" class="pane">
-            <div v-for="seq in ARM_SEQUENCES" :key="seq.key" class="seq">
-              <span class="seq-title">{{ seq.title }}</span>
-              <template v-for="(cmd, index) in seq.cmds" :key="cmd">
-                <i v-if="index">→</i>
-                <code>{{ cmd }}</code>
-              </template>
-              <button
-                class="btn btn--pri seq-go"
-                type="button"
-                :disabled="busy || seqRunning"
-                @click="runSequence(seq)"
-              >
-                依次执行
-              </button>
-            </div>
+            <template v-if="mode === 'sim'">
+              <div v-for="seq in ARM_SEQUENCES" :key="seq.key" class="seq">
+                <span class="seq-title">{{ seq.title }}</span>
+                <template v-for="(cmd, index) in seq.cmds" :key="cmd">
+                  <i v-if="index">→</i>
+                  <code>{{ cmd }}</code>
+                </template>
+                <button
+                  class="btn btn--pri seq-go"
+                  type="button"
+                  :disabled="busy || seqRunning"
+                  @click="runSequence(seq)"
+                >
+                  依次执行
+                </button>
+              </div>
+            </template>
 
             <section v-for="group in ARM_STEP_GROUPS" :key="group.key" class="group">
               <h3>{{ group.title }}</h3>
@@ -1130,7 +1141,7 @@ onBeforeUnmount(() => {
                   <input v-model="initQuery" placeholder="搜索名称 / ID" />
                 </label>
                 <span class="grow" />
-                <span class="muted">橙色=实时≠默认；输入框橙底=未写入</span>
+                <span class="muted">橙色=实时≠默认；写入框橙底=待写入</span>
               </div>
 
               <div class="table-wrap">
@@ -1139,8 +1150,9 @@ onBeforeUnmount(() => {
                     <tr>
                       <th>名称</th>
                       <th class="col-id">ID</th>
-                      <th class="col-default">默认</th>
-                      <th class="col-write">实时坐标</th>
+                      <th class="col-default">默认坐标</th>
+                      <th class="col-live">实时坐标</th>
+                      <th class="col-write">写入坐标</th>
                       <th class="col-actions">操作</th>
                     </tr>
                   </thead>
@@ -1148,19 +1160,17 @@ onBeforeUnmount(() => {
                     <tr v-for="coord in filteredInit" :key="coord.id">
                       <td class="cell-name">{{ coord.name }}</td>
                       <td class="mono">{{ coord.id }}</td>
-                      <td
-                        class="mono"
-                        :class="{ 'is-diff': coord.realPosition !== coord.defaultPosition }"
-                      >
+                      <td class="mono" :class="{ 'is-diff': defaultIsDifferent(coord) }">
                         {{ coord.defaultPosition }}
                       </td>
+                      <td class="mono">{{ coord.realPosition }}</td>
                       <td>
                         <input
                           v-model="initDrafts[coord.id]"
                           class="num"
-                          :class="{ 'is-dirty': (initDrafts[coord.id] ?? '') !== coord.realPosition }"
+                          :class="{ 'is-dirty': draftIsDirty(coord) }"
                           inputmode="numeric"
-                          :title="`当前实时坐标 ${liveText(coord)}`"
+                          placeholder="请输入"
                         />
                       </td>
                       <td class="cell-actions">
@@ -1172,21 +1182,21 @@ onBeforeUnmount(() => {
                         >
                           取当前
                         </button>
-                        <button type="button" @click="resetDraft(coord)">默认</button>
+                        <button type="button" @click="resetDraft(coord)">取默认</button>
                         <button class="is-primary" type="button" @click="writeCoord(coord)">
                           写入
                         </button>
                       </td>
                     </tr>
                     <tr v-if="!filteredInit.length">
-                      <td colspan="5" class="empty">暂无数据，点击「读取初始坐标」</td>
+                      <td colspan="6" class="empty">暂无数据，点击「读取初始坐标」</td>
                     </tr>
                   </tbody>
                 </table>
               </div>
 
               <p class="hint">
-                GET /api/getInitialPosition + POST /api/setInitialPosition。初始坐标是机械臂各点位坐标，清单由接口返回，页面不写死；「取当前」会按名称对应到轴并读取当前轴坐标。
+                GET /api/getInitialPosition + POST /api/setInitialPosition。实时坐标与默认坐标由接口返回；「取当前」会将对应轴的当前坐标填入写入框，「取默认」会填入默认坐标。
               </p>
             </div>
           </div>
@@ -2169,7 +2179,7 @@ onBeforeUnmount(() => {
   position: sticky;
   top: 0;
   z-index: 1;
-  padding: 7px 9px;
+  padding: 7px 7px;
   background: var(--surface-2);
   color: var(--ink-3);
   font-size: var(--font-xs);
@@ -2179,7 +2189,7 @@ onBeforeUnmount(() => {
 }
 
 .table-wrap td {
-  padding: 5px 9px;
+  padding: 5px 7px;
   border-top: 1px solid var(--line);
   color: var(--ink-2);
   text-align: center;
@@ -2190,19 +2200,23 @@ onBeforeUnmount(() => {
 }
 
 .col-id {
-  width: 72px;
+  width: 44px;
 }
 
 .col-default {
-  width: 72px;
+  width: 60px;
+}
+
+.col-live {
+  width: 60px;
 }
 
 .col-write {
-  width: 92px;
+  width: 88px;
 }
 
 .col-actions {
-  width: 148px;
+  width: 140px;
 }
 
 .cell-name {
@@ -2251,8 +2265,8 @@ onBeforeUnmount(() => {
 
 .cell-actions button {
   height: 26px;
-  margin-left: 3px;
-  padding: 0 7px;
+  margin-left: 2px;
+  padding: 0 4px;
   border: 1px solid var(--line-2);
   border-radius: 7px;
   background: var(--surface);

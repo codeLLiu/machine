@@ -64,6 +64,7 @@ export interface PlcConfig {
 export interface SystemInfo {
   deviceId: string
   ver: string
+  sn: string
 }
 
 export interface CameraInfo {
@@ -163,6 +164,37 @@ export interface StreamResult {
   rtmp?: string
   ws?: string
   http?: string
+}
+
+/** GET /api/getActionLog 的查询参数，参数走 query string，不放 body。 */
+export interface ActionLogQuery {
+  /** 当前页码；Apifox 示例为 0，疑似 0 基，接入实机后需确认 */
+  current: number
+  /** 每页数量，Apifox 标注支持 10 / 20 / 50 */
+  size: number
+  /** 开始时间，格式 YYYY-MM-DD HH:mm:ss */
+  start?: string
+  /** 截止时间，格式 YYYY-MM-DD HH:mm:ss */
+  end?: string
+}
+
+/** GET /api/getActionLog 的分页响应 data */
+export interface ActionLogPage {
+  current: number
+  pages: number
+  records: ActionLogItem[]
+  size: number
+  total: number
+}
+
+/** 单条操作日志；Apifox schema 中 records[] 各字段均未标记必填，故按宽松类型收敛 */
+export interface ActionLogItem {
+  time: string
+  level: string
+  action: string
+  msg: string
+  source: string
+  tid: string
 }
 
 export type RuntimeMode = 'live' | 'offline'

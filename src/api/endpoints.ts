@@ -1,6 +1,9 @@
 import { ApiError, call, unwrap } from './client'
 import { camMockEnabled, MOCK_CAMERAS } from './mock'
 import type {
+  ActionLogItem,
+  ActionLogPage,
+  ActionLogQuery,
   ApiResult,
   AxisError,
   AxisPositionItem,
@@ -95,8 +98,8 @@ export async function fetchSystem(): Promise<SystemInfo> {
       throw new ApiError(typeof record.msg === 'string' && record.msg ? record.msg : '操作失败', record.code)
     }
     /**
-     * Apifox 定义为 data.deviceId + data.ver，设备实机当前返回扁平
-     * deviceId + version。这里统一收敛为 SystemInfo，避免版本号丢失。
+     * Apifox 定义为 data.deviceId + data.ver + data.sn，设备实机当前返回扁平
+     * deviceId + version。这里统一收敛为 SystemInfo，兼容两种响应形态。
      */
     const envelope = record.data
     const source =
@@ -106,9 +109,10 @@ export async function fetchSystem(): Promise<SystemInfo> {
     return {
       deviceId: String(source.deviceId ?? ''),
       ver: String(source.ver ?? source.version ?? ''),
+      sn: String(source.sn ?? ''),
     }
   }
-  return { deviceId: '', ver: '' }
+  return { deviceId: '', ver: '', sn: '' }
 }
 
 export async function fetchPlc(): Promise<PlcConfig> {
@@ -173,18 +177,16 @@ export async function fetchCameras(): Promise<CameraInfo[]> {
       id: unknown
       name: string
       enabled?: unknown
-      disabled?: unknown
       rtsp?: string
       flv?: string
       isPushing?: unknown
       isPublishing?: unknown
     }
     const pushing = raw.isPushing ?? raw.isPublishing
-    const enabled = raw.enabled ?? (raw.disabled === 0 || raw.disabled === '0' || raw.disabled === false)
     return {
       id: Number(raw.id),
       name: raw.name ?? '',
-      enabled: enabled === true || enabled === 1 || enabled === '1' || enabled === 'true',
+      enabled: raw.enabled === true,
       rtsp: normalizeMediaUrl(raw.rtsp),
       flv: normalizeMediaUrl(raw.flv),
       isPushing: pushing === true || pushing === 1 || pushing === '1' || pushing === 'true',
@@ -301,4 +303,50 @@ export async function saveInitialPosition(id: string, realPosition: string): Pro
 export async function fetchAxisPosition(): Promise<unknown> {
   const payload = await call<unknown>('/api/getAxisPosition', { method: 'GET' })
   return payload && typeof payload === 'object' && 'code' in payload ? unwrap(payload) : payload
+}
+
+/**
+ * GET /api/getActionLog：分页查询机巢操作 / 设置 / 调试日志。
+ * - Apifox 中 body.type=none，参数必须放在 query string，不能用 POST body。
+ * - 响应为 {code,msg,data:{current,pages,records,size,total}}；示例 code=1，
+ *   沿用 getSystem / getAxisPosition 的兼容策略，code=0 也视为成功。
+ * - records[] 各字段在 Apifox schema 中未标记必填，统一收敛成字符串，避免界面出现 undefined。
+ * - current 在示例里从 0 开始，是否 0 基需以实机返回为准，此处原样透传不做换算。
+ */
+export async function fetchActionLogs(query: ActionLogQuery): Promise<ActionLogPage> {
+  const parts = [
+    `current=${encodeURIComponent(String(query.current))}`,
+    `size=${encodeURIComponent(String(query.size))}`,
+  ]
+  if (query.start) parts.push(`start=${encodeURIComponent(query.start)}`)
+  if (query.end) parts.push(`end=${encodeURIComponent(query.end)}`)
+
+  const payload = await call<unknown>(`/api/getActionLog?${parts.join('&')}`, { method: 'GET' })
+  const record = (payload && typeof payload === 'object' ? payload : {}) as Record<string, unknown>
+  if (typeof record.code === 'number' && record.code !== 1 && record.code !== 0) {
+    throw new ApiError(
+      typeof record.msg === 'string' && record.msg ? record.msg : '获取操作日志失败',
+      record.code,
+    )
+  }
+  const source = (record.data && typeof record.data === 'object' ? record.data : record) as Record<string, unknown>
+  const rows = Array.isArray(source.records) ? source.records : []
+  const items: ActionLogItem[] = rows.map((row) => {
+    const item = (row ?? {}) as Record<string, unknown>
+    return {
+      time: String(item.time ?? ''),
+      level: String(item.level ?? ''),
+      action: String(item.action ?? ''),
+      msg: String(item.msg ?? ''),
+      source: String(item.source ?? ''),
+      tid: String(item.tid ?? ''),
+    }
+  })
+  return {
+    current: Number(source.current ?? query.current),
+    pages: Number(source.pages ?? 0),
+    size: Number(source.size ?? query.size),
+    total: Number(source.total ?? items.length),
+    records: items,
+  }
 }

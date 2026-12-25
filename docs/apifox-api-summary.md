@@ -2,6 +2,8 @@
 
 > 数据来源：Apifox 项目「机巢系统」（项目 ID：`8625028`，分支：`main`，目录：`机巢管理系统`）。  
 > 采集方式：`apifox endpoint list` + 24 次 `apifox endpoint get`；采集日期：2026-12-01；快照时间：`2026-12-01T02:16:34.360Z`。  
+>
+> 2026-12-25 增量复核 `GET /api/getSystem`。
 > 原始快照：[`docs/apifox-endpoints.json`](apifox-endpoints.json)。整体 `apifox export` 被服务端返回 403，因此本文以可正常读取的逐接口详情为准。
 
 ## 1. 总览
@@ -59,7 +61,7 @@
 | 范围 | 数量 | 说明 |
 | --- | --- | --- |
 | Apifox 业务接口 | 24 | 本文完整记录 |
-| `src/api/endpoints.ts` 已调用业务路径 | 23 | 仅未调用 `/api/getActionLog`；`/api/clearPlcErr`、`/api/getInitialPosition`、`/api/setInitialPosition` 已补齐 |
+| `src/api/endpoints.ts` 已调用业务路径 | 24 | Apifox 24 个业务接口已全部类型化封装；`fetchActionLogs()` 通过 GET query string 调用 `/api/getActionLog`，尚无页面调用（仅 API 层就绪） |
 | 前端额外认证接口 | 2 | `/api/captcha`、`/api/login`，不在 Apifox 24 个业务接口内 |
 
 认证接口约定：
@@ -241,7 +243,7 @@
 
 #### `GET /api/getCamera` 获取摄像头参数
 
-- **用途**：读取摄像头通道配置、RTSP 地址、禁用状态、推流状态与可播放 FLV 地址。
+- **用途**：读取摄像头通道配置、RTSP 地址、启用状态、推流状态与可播放 FLV 地址。
 - **请求参数**：Query 无；Body 无（`type=none`）。
 - **响应字段**：`code` integer 必填；`msg` string 必填；`data` array 必填。数组元素：
 
@@ -250,11 +252,11 @@
 | `id` | integer | 摄像机 ID：`0` 舱内、`1` 舱门、`2` 舱外 |
 | `name` | string | 摄像机名称 |
 | `rtsp` | string | RTSP URL |
-| `disabled` | integer | 是否禁用推流：`0` 不禁用，`1` 禁用 |
+| `enabled` | boolean | 是否启用推流：`false` 禁用，`true` 启用 |
 | `isPushing` | boolean | 是否在推流；说明文字写 `0` 没有推流、`1` 正在推流 |
 | `flv` | string | 可播放的 HTTP / FLV 视频流 |
 
-- **响应示例**：`{"code":1,"msg":"","data":{"camera":[{"id":0,"name":"舱内摄像头","disabled":0,"rtsp":"rtsp://***@192.168.10.64:554/h.264/ch1/main/av_stream","isPushing":1,"flv":"http://192.168.10.188:1401/live/1.live.flv"},{"id":1,"name":"舱门摄像头","disabled":0,"rtsp":"rtsp://***@192.168.10.64:554/h.264/ch1/main/av_stream","isPushing":1,"flv":"http://192.168.10.188:1401/live/2.live.flv"},{"id":2,"name":"舱外摄像头","disabled":0,"rtsp":"rtsp://***@192.168.10.64:554/h.264/ch1/main/av_stream","isPushing":1,"flv":"http://192.168.10.188:1401/live/3.live.flv"}]}}`
+- **响应示例**：`{"code":1,"msg":"","data":{"camera":[{"id":0,"name":"舱内摄像头","enabled":true,"rtsp":"rtsp://***@192.168.10.64:554/h.264/ch1/main/av_stream","isPushing":1,"flv":"http://192.168.10.188:1401/live/1.live.flv"},{"id":1,"name":"舱门摄像头","enabled":true,"rtsp":"rtsp://***@192.168.10.64:554/h.264/ch1/main/av_stream","isPushing":1,"flv":"http://192.168.10.188:1401/live/2.live.flv"},{"id":2,"name":"舱外摄像头","enabled":true,"rtsp":"rtsp://***@192.168.10.64:554/h.264/ch1/main/av_stream","isPushing":1,"flv":"http://192.168.10.188:1401/live/3.live.flv"}]}}`
 - **Apifox 备注**：响应 schema 定义 `data` 为数组，但响应示例为 `data.camera` 数组；`isPushing` schema 为 boolean，但示例为数字 `1`。RTSP 示例包含明文账号密码，本文已用 `***` 替换。
 
 #### `POST /api/setCamera` 设置摄像头参数
@@ -267,10 +269,10 @@
 | `[].id` | integer | 是 | 摄像机 ID |
 | `[].name` | string | 是 | 摄像机名称 |
 | `[].rtsp` | string | 是 | RTSP URL |
-| `[].disabled` | integer | 是 | 是否禁用推流：`0` 不禁用，`1` 禁用 |
+| `[].enabled` | boolean | 是 | 是否启用推流：`false` 禁用，`true` 启用 |
 
 - **响应字段**：Apifox 未定义响应字段：响应 `jsonSchema` 为空对象 `{}`，且未提供响应示例。
-- **请求示例**：`[{"id":0,"name":"舱内摄像头","disabled":1,"rtsp":"rtsp://***@192.168.10.64:554/h.264/ch1/main/av_stream"},{"id":1,"name":"舱门摄像头","disabled":1,"rtsp":"rtsp://***@192.168.10.64:554/h.264/ch1/main/av_stream"},{"id":2,"name":"舱外摄像头","disabled":1,"rtsp":"rtsp://***@192.168.10.64:554/h.264/ch1/main/av_stream"}]`
+- **请求示例**：`[{"id":0,"name":"舱内摄像头","enabled":true,"rtsp":"rtsp://***@192.168.10.64:554/h.264/ch1/main/av_stream"},{"id":1,"name":"舱门摄像头","enabled":true,"rtsp":"rtsp://***@192.168.10.64:554/h.264/ch1/main/av_stream"},{"id":2,"name":"舱外摄像头","enabled":true,"rtsp":"rtsp://***@192.168.10.64:554/h.264/ch1/main/av_stream"}]`
 - **Apifox 备注**：请求示例包含明文 RTSP 凭据，本文已用 `***` 替换；响应 schema 为空，仅有请求示例可参照。
 
 #### `POST /api/startStream` 启动视频
@@ -469,11 +471,11 @@
 
 #### `GET /api/getSystem` 获取系统参数
 
-- **用途**：读取设备 ID 与固件版本号；`GET /api/getMqtt` 当前也会返回 `data.deviceId`，本接口可作为前端兼容的设备编号来源。
+- **用途**：读取设备 ID、固件版本号与设备 SN；`GET /api/getMqtt` 当前也会返回 `data.deviceId`，本接口可作为前端兼容的设备编号来源。
 - **请求参数**：Query 无；Body 无（`type=none`）。
-- **响应字段**：`code` integer 必填；`msg` string 必填；`data` object 必填，包含 `data.deviceId` string 必填（设备 ID）、`data.ver` string 必填（固件版本号）。
-- **响应示例**：`{"code":0,"msg":"","data":{"deviceId":"JBYUAD-D32C154FE8989","ver":"v 1.0.0"}}`
-- **Apifox 备注**：响应示例使用 `code=0`；schema 未对 `code` 取值作文字说明。
+- **响应字段**：`code` integer 必填；`msg` string 必填；`data` object 必填，包含 `data.deviceId` string 必填（设备 ID）、`data.ver` string 必填（固件版本号）、`data.sn` string 必填（设备 SN）。
+- **响应示例**：`{"code":0,"msg":"","data":{"deviceId":"JBYUAD-D32C154FE8989","ver":"v 1.0.0","sn":"fdsafdsfdsfdsf"}}`
+- **Apifox 备注**：响应示例使用 `code=0`；schema 未对 `code` 取值作文字说明。2026-12-25 复核时，`data.sn` 位于 `data.ver` 之后，标题为“设备sn”。
 
 #### `POST /api/setSystem` 设置系统参数
 
@@ -544,7 +546,7 @@
 | `/api/getMqtt` | GET 但 `requestBody.type=none` 却带完整响应形态 JSON schema / 示例；响应 schema / 示例用 `isSelected` + `sslEnable` + `ssl:[]` 且已恢复 `data.deviceId`；请求体示例却用 `isSelect` + `ssl:{enable,list}` | `fetchMqtt()` GET 无 body，`unwrap()` 后按 `MqttConfig` 解析；配置页另调用 `fetchSystem()` 读取设备 ID | 忽略 GET 的 requestBody 建模；与后端确认统一 `isSelected` 和扁平 `sslEnable` + `ssl[]`，避免 `isSelect` / 嵌套 `ssl` 混用；设备 ID 可优先取本接口 `data.deviceId`，但建议保留 `GET /api/getSystem` 兜底 |
 | `/api/setMqtt` | 请求 schema 是 `isSelected` + `sslEnable` + `ssl:[]`；请求示例却是 `isSelected` + 嵌套 `ssl:{enable,list}` 且无 `sslEnable`；响应 `{code,msg}`；请求体仍不含 `deviceId` | `saveMqtt()` 把 `MqttConfig` 转成了嵌套 `ssl:{enable,list}`，跟示例一致、跟 schema 不一致；`serverId` 在 schema 可选但前端总传 | 确认后端真实格式：要么修 schema 为嵌套，要么修前端为扁平；当前二者选一，不能混用 |
 | `/api/getCamera` | 响应 schema：`data` 是摄像头数组；响应示例：`data:{camera:[...]}`；`isPushing` schema 是 boolean，示例是 `1`；URL 可能带 Markdown 包装 | `fetchCameras()` 同时兼容数组和 `{camera:[]}`，并把 `isPushing` 归一为 boolean，还清洗 `rtsp/flv` URL | 后端统一一种 `data` 形状；在确认前保留前端兼容逻辑 |
-| `/api/setCamera` | 请求 schema 存在：数组 `{id,name,disabled,rtsp}`；响应 schema `{}` 且无示例 | `saveCameras()` 发送同结构数组；空响应时 `unwrap(undefined)` 不会报错，但返回类型标成 `ApiResult` 不准确 | 补充响应契约，按空响应或 `{code,msg}` 二选一 |
+| `/api/setCamera` | 请求 schema 存在：数组 `{id,name,enabled,rtsp}`（`enabled` 为 boolean，`false` 禁用 / `true` 启用）；响应 schema `{}` 且无示例 | `saveCameras()` 发送同结构数组；空响应时 `unwrap(undefined)` 不会报错，但返回类型标成 `ApiResult` 不准确 | 补充响应契约，按空响应或 `{code,msg}` 二选一 |
 | `/api/startStream` | 请求 `[integer]`；响应 `data:[{id,result,rtsp,rtmp,ws,http}]`，`result` schema 为 boolean，示例只有 `{id,result:1}` | `startStream(ids)` 发 `[0,1]`；`unwrap()` 取 `data`；`StreamResult.result` 为 `number｜boolean` | 保持整数数组请求；确认 `result` 类型，URL 字段按可选处理 |
 | `/api/stopStream` | 请求 `[{id}]`；响应 `data:[{id,result:integer}]` | `stopStream(ids)` 发 `ids.map(id => ({id}))`，与 schema 一致 | 不要改成 `[0,1]`；`result` 按 number / boolean 兼容即可 |
 | `/api/uploadCert` | 请求 schema 是 `["array","null"]`，元素 `{num,text}`，`text` 为 base64 证书内容；`num` 0/1/2；响应 `{code,msg}` | `uploadCert(num,text)` 发 `[ {num,text} ]`，不是 multipart 文件上传 | 文档应写「按编号上传 base64 文本」；schema 实际存在 |
@@ -555,9 +557,9 @@
 | `/api/getRunStatus` | 响应只有 `{data:{...}}`，无 `code/msg`；示例含旧字段 `Temperature` / `Humidity` / `mvUav0`，并缺失大量 schema required 字段 | `fetchRunStatus()` 特判 `data` 信封；`normalizeRunStatus()` 映射旧字段并补默认值 | 不要对该接口套 `code=1` 校验；推动后端返回完整 schema 字段，保留归一化兜底 |
 | `/api/getPlcErr` | GET，但 Apifox 里 `requestBody.type=application/json` 且空对象 schema；响应 `{code,msg,data:[]}` | `fetchPlcErrors()` GET 无 body；`unwrap()` 取数组，也兼容对象里第一个数组字段 | 删除 Apifox 中 GET 的 requestBody 建模；前端兼容逻辑可保留 |
 | `/api/testRead` | 响应顶层是 `{code,msg,value:int[]}`，不是 `data`；示例 `code=1` | `readRegisters()` 调用 `unwrap()` 后返回原 response，因此能拿到 `value` | 明确为信封例外；若后端改成 `data.value`，需同步改前端 |
-| `/api/getSystem` | schema `{code,msg,data:{deviceId,ver}}`，但成功示例是 `code:0`；`GET /api/getMqtt` 当前也返回 `deviceId` | `fetchSystem()` 特判 `code=0` / `code=1` 为成功，并兼容扁平 `deviceId` / `version` 与 `data.deviceId` / `data.ver`；MQTT 配置页仍从该接口读取设备 ID | 统一为 `code=1`；当前前端保留 `code=0` 兼容，不要全局放宽 `unwrap` |
+| `/api/getSystem` | schema `{code,msg,data:{deviceId,ver,sn}}`，但成功示例是 `code:0`；`GET /api/getMqtt` 当前也返回 `deviceId` | `fetchSystem()` 特判 `code=0` / `code=1` 为成功，并兼容扁平 `deviceId` / `version` 与 `data.deviceId` / `data.ver` / `data.sn`；概览基本信息卡展示设备编号、版本与 SN；MQTT 配置页仍从该接口读取设备 ID | 统一为 `code=1`；当前前端保留 `code=0` 兼容，不要全局放宽 `unwrap`；设备端需实际返回 `sn` |
 | `/api/getAxisPosition` | schema `{code,msg,data:[{num,position}]}`，成功示例也是 `code:0` | `fetchAxisPositions()` 已特判 `code=0` / `code=1` 并直接读取 `data`；另有 `fetchAxisPosition()` 通用兼容函数 | 同 `/api/getSystem`；新代码优先使用 `fetchAxisPositions()` |
-| `/api/getActionLog` | 查询参数：`current` 必填 integer、`size` 必填且支持 10/20/50、`start/end` 可选字符串 `YYYY-MM-DD HH:mm:ss`；响应分页 `data:{current,pages,records,size,total}`；示例 `current:0` 疑似 0 基页码 | 前端未实现 | 用 GET query string，不要放 body；确认 `current` 是 0 基还是 1 基；`records` 字段为 `time/level/action/msg/source/tid` |
+| `/api/getActionLog` | 查询参数：`current` 必填 integer、`size` 必填且支持 10/20/50、`start/end` 可选字符串 `YYYY-MM-DD HH:mm:ss`；响应分页 `data:{current,pages,records,size,total}`；示例 `current:0` 疑似 0 基页码 | 已由 `fetchActionLogs()` 封装：GET query string、兼容 `code=0/1`、records 收敛为字符串；暂无页面调用 | 实机联调时确认 `current` 是 0 基还是 1 基；`records` 字段为 `time/level/action/msg/source/tid` |
 | `/api/getInitialPosition` | 响应 `{code,msg,data:[{name,realPosition,defaultPosition,id}]}`，说明 `1-成功 0-失败`，示例 `code=1` | `fetchInitialPositions()` 已实现，并按 `id` 去重；字段均为 string | 保持动态使用 `data[].id`，不要硬编码坐标清单 |
 | `/api/setInitialPosition` | 请求 `{realPosition:string,id:string}`；响应 `{code,msg}`，示例 `code=1` | `saveInitialPosition(id, realPosition)` 已实现，`id` 保持字符串 | 保持 `id` 字符串类型；写入后重新读取坐标 |
 | `/api/jobDebug` | 请求 schema 必填 `{num,enable,direction}`；响应 `{}` 无示例 | `jobDebug(payload: JobDebugPayload)` 已按 schema 发送轴号、使能、方向；空响应时合成 `{code:1,msg:'请求已提交'}` | 响应契约仍缺失；保持按 schema 传参，避免退回空对象 |
@@ -568,11 +570,11 @@
 
 ### 3.3 README 与当前代码差异
 
-README 的「接口对接」段落仍写「16 个接口」及若干旧路径；其中 `VITE_USE_MOCK`、超时说明和摄像头 Mock 逻辑已部分修正，仍待同步项如下：
+README 的「接口对接」段落原写「16 个接口」及若干旧路径；下表差异已于 2026-12-01 同步修正到 README，`/api/getActionLog` 于 2026-12-05 补齐类型化调用，至此全部闭环。保留对照表便于追溯：
 
 | README 旧描述 | 当前实际 |
 | --- | --- |
-| 全部 16 个接口 | Apifox 24 个业务接口，`src/api/endpoints.ts` 调用其中 23 个，仅 `/api/getActionLog` 未实现 |
+| 全部 16 个接口 | Apifox 24 个业务接口，`src/api/endpoints.ts` 已全部封装（含 `fetchActionLogs()`） |
 | `POST /api/getPlc`、`POST /api/savePlc` | `GET /api/getPlc`、`POST /api/setPlc` |
 | `POST /api/getCamera`、`POST /api/saveCamera` | `GET /api/getCamera`、`POST /api/setCamera` |
 | `VITE_USE_MOCK` | 已修复：README 当前使用 `VITE_CAMERA_MOCK` |
@@ -585,7 +587,7 @@ README 的「接口对接」段落仍写「16 个接口」及若干旧路径；�
 1. 先统一 `code`：`/api/getSystem`、`/api/getAxisPosition` 的 `code=0` 成功示例仍与通用 `unwrap()` 约定不一致，当前靠局部兼容兜底。
 2. 再统一 MQTT：`isSelect/isSelected`、扁平 `sslEnable+ssl[]` 与嵌套 `ssl:{enable,list}` 三套形态不能并存。
 3. 修正 `/api/testWrite` 的 `values/value` 和 `functionCode`；`/api/jobDebug` 请求体已按 schema 修正。
-4. 补齐剩余 `/api/getActionLog` 类型化调用，并同步修正 README 的接口数量、方法名、Mock 开关、超时和默认地址。
+4. ~~补齐 `/api/getActionLog` 类型化调用，并同步修正 README~~ ✅ 已完成（2026-12-05）：`fetchActionLogs()` 已封装，24/24 接口全部覆盖，README 的接口数量 / 方法名 / Mock 开关 / 超时 / 默认地址均已同步。剩余：日志页 UI 接入与 `current` 页码基数的实机确认。
 5. 把 24 个接口状态从 `developing` 推进到明确版本，补充所有空响应 schema，并移除 GET 接口上的错误 `requestBody` 建模。
 
 ## 4. 复核方式
